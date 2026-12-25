@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Prüft die Seite gegen einen nachgebauten INDIGO-Server. Aufruf: python3 tests/test_waid.py [--demo]"""
-import json, os, socketserver, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import array, json, os, socketserver, struct, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 os.environ["STATE_DIRECTORY"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "waid"))
+import helligkeit
 import server
 import telescopius as z
 
@@ -124,6 +125,27 @@ class T(unittest.TestCase):
         self.assertIn('href="/session"', ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"})[1])
         p = self.stand()["plan"]; self.assertEqual((p["name"], p["ra"], p["dec"], p["pa"], p["anzahl"], p["zeit"], p["gain"], p["weg"]), ("M 31", .7123, 41.26875, 35, 30, 180, 100, "serie"))
         ruf("/telescopius/uebernehmen", {**M31, "ra": "99", "wahl": "nur-solver"}); self.assertEqual(self.stand()["plan"]["ra"], .7123)
+    def test_kalibrierung(self):
+        for pfad, art in (("/", 'href="/kalibrierung"'), ("/kalibrierung", "kalibrierung.js"), ("/kalibrierung.js", "PREVIEW_1"), ("/gemeinsam.js", "function pruefKamera"), ("/app.css", ".liste")): self.assertIn(art, ruf(pfad)[1])
+        self.assertEqual(self.stand('{"kal": {"COUNT": 1}, "kalwahl": {}, "bilder": {}, "flat": {"zeit": 1.5}}'), 200)
+        self.assertEqual(self.stand('{"kal": null, "kalwahl": null, "bilder": null, "flat": null}'), 200); self.assertEqual(self.stand('{"flat": 3}'), 400)
+    def test_helligkeit(self):
+        b, h = 600, 400  # Farbsensor: jeder Kanal hat seine eigene Helligkeit
+        bild = b"RAW2" + struct.pack("<II", b, h) + (array.array("H", [10000, 20000] * (b // 2)).tobytes() + array.array("H", [30000, 5000] * (b // 2)).tobytes()) * (h // 2)
+        e = helligkeit.miss(bild); self.assertAlmostEqual(e["hell"], 30000 / 65535); self.assertAlmostEqual(e["dunkel"], 5000 / 65535)
+        self.assertEqual(helligkeit.miss(b"RAW1" + struct.pack("<II", 4, 4) + b"\xff" * 16)["hell"], 1)
+        self.assertAlmostEqual(helligkeit.miss(b"RAW3" + struct.pack("<II", 4, 4) + bytes([51, 102, 153]) * 16)["hell"], .6)
+        for d in (b"", b"RAW2", bild[:-1], b"SIMPLE  =" + b" " * 99, b"RAW2" + struct.pack("<II", 0, 0)):
+            with self.assertRaises(z.Fehler): helligkeit.miss(d)
+        class Bild(server.BaseHTTPRequestHandler):
+            def do_GET(self): self.send_response(200 if self.path == "/blob/0x7f.raw" else 404); self.end_headers(); self.wfile.write(bild if self.path == "/blob/0x7f.raw" else b"")
+            def log_message(self, *a): pass
+        s = server.ThreadingHTTPServer(("127.0.0.1", 0), Bild); threading.Thread(target=s.serve_forever, daemon=True).start()
+        alt = z.INDIGO; z.INDIGO = s.server_address
+        try:
+            c, t = ruf("/kalibrierung/helligkeit?bild=/blob/0x7f.raw"); self.assertEqual((c, json.loads(t)["voll"]), (200, 65535))
+            for p in ("/blob/0x8.raw", "/blob/0x7f.jpeg", "/mng.html", "@boese.example/blob/0x7f.raw", ""): self.assertEqual(ruf("/kalibrierung/helligkeit?bild=" + p)[0], 400, p)
+        finally: z.INDIGO = alt; s.shutdown()
     def test_offline(self):
         alt = z.INDIGO; z.INDIGO = ("127.0.0.1", 1)
         try: self.assertIn("antwortet nicht", self.seite()[1])

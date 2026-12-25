@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="de" data-host="" data-port="7624">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kalibrierbilder</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="kalib">
+<header><h1><a href="/">Waid</a> · Kalibrierbilder</h1><span id="probe" hidden>Probelauf</span><button id="nacht">Nachtsicht</button></header>
+<div id="alarm" class="fl" role="alert" hidden></div>
+<main><nav aria-label="Bildart"></nav>
+<section class="fl"><h2 id="titel"></h2><p id="text"></p>
+  <form id="wahl" autocomplete="off">
+    <label>Anzahl<input name="anzahl" inputmode="numeric"></label>
+    <label data-nur="DARK">Belichtung in Sekunden<input name="zeit" inputmode="decimal"></label>
+    <label data-nur="FLAT">Helligkeit im Histogramm<select name="ziel"><option value="30">30 %</option><option value="40">40 %</option><option value="50">50 %</option></select></label>
+  </form>
+  <div id="live"></div>
+  <div id="aktionen" class="reihe"></div>
+  <h3>Prüfung</h3><ul id="punkte" class="liste"></ul>
+</section></main>
+<dialog id="frage"><h2></h2><p></p><div><button id="nein">Zurück</button><button id="ja" class="haupt"></button></div></dialog>
+<script src="/gemeinsam.js"></script>
+<script src="/kalibrierung.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@
   /             Startseite
   /session      geführte Checkliste, ihr Stand liegt in STATE_DIRECTORY
   /pa           Polar Alignment
+  /kalibrierung Flats, Darks und Biases
   /telescopius  Ziel aus Telescopius übernehmen
 """
 import html
@@ -19,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 # „python3 -I“ nimmt den eigenen Ordner nicht in den Suchpfad auf.
 ORDNER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ORDNER)
+import helligkeit  # noqa: E402
 import telescopius  # noqa: E402
 from seite import seite  # noqa: E402
 
@@ -28,11 +30,14 @@ START = """<h1>Waid</h1>
 <small>Führt Schritt für Schritt durch die Nacht und prüft, ob nichts vergessen wurde.</small>
 <h2><a href="/pa">Polar Alignment</a></h2>
 <small>Zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube zu drehen ist.</small>
+<h2><a href="/kalibrierung">Kalibrierbilder</a></h2>
+<small>Misst die Belichtung für Flats und nimmt Flats, Darks und Biases auf.</small>
 <h2><a href="/telescopius">Ziel aus Telescopius</a></h2>
 <small>Übernimmt Koordinaten und Kamerawinkel, ohne die Montierung zu bewegen.</small>"""
 
 
-STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float)}
+STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float),
+                "kal": dict, "kalwahl": dict, "bilder": dict, "flat": dict}
 SCHLOSS = threading.Lock()
 
 
@@ -123,8 +128,18 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.antwort(app_seite("pa.html"))
             if u.path == "/session":
                 return self.antwort(app_seite("session.html"))
-            if u.path in ("/session.js", "/probe.js"):
+            if u.path == "/kalibrierung":
+                return self.antwort(app_seite("kalibrierung.html"))
+            if u.path == "/kalibrierung/helligkeit":
+                try:
+                    code, erg = 200, helligkeit.miss(helligkeit.hole(q.get("bild", "")))
+                except telescopius.Fehler as f:
+                    code, erg = 400, {"fehler": str(f)}
+                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
+            if u.path in ("/gemeinsam.js", "/session.js", "/kalibrierung.js", "/probe.js"):
                 return self.antwort(datei(u.path[1:]), art="text/javascript")
+            if u.path == "/app.css":
+                return self.antwort(datei("app.css"), art="text/css")
             if u.path == "/session/stand":
                 return self.antwort(json.dumps(lies_stand(), ensure_ascii=False), art="application/json")
             if u.path == "/telescopius":
