@@ -73,6 +73,7 @@ const P=()=>S.plan||{};
 const rad=Math.PI/180, komma=(x,n=1)=>Number(x).toFixed(n).replace(".",",").replace("-","−");
 const dauer=s=>{s=Math.max(0,Math.round(s/60));return s<60?s+" min":Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+" h"};
 function sternzeit(t,l=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LONGITUDE")){return(((18.697374558+24.06570982441908*(t/864e5-10957.5)+l/15)%24)+24)%24}
+const datei=n=>String(n).replace(/[\\/:*?"<>|%']/g," ").trim().replace(/\s+/g,"_")||"Ziel";
 const pixel=()=>zahl(KAM,"CCD_LENS_FOV","PIXEL_SCALE_WIDTH")*3600;
 
 /* ---------- Prüfpunkte ---------- */

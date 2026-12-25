@@ -14,22 +14,25 @@ const kurz=()=>Math.max((grenze[KAM+"/CCD_EXPOSURE"]||{}).EXPOSURE||0,0);
 /* Die gemessene Belichtung gilt nur für denselben Gain. */
 const flat=()=>S.flat&&frisch(S.flat.um)&&gleich(S.flat.gain??-1,wert(KAM,"CCD_GAIN","GAIN")??-1)&&S.flat.ziel===W("FLAT").ziel?S.flat:null;
 const belichtung=(a=art)=>a==="BIAS"?kurz():a==="DARK"?W(a).zeit:flat()?flat().zeit:NaN;
+/* Objektname für die Dateien: Flats gehören zum Ziel, Darks und Biases nicht. */
+const objekt=()=>art==="FLAT"&&P().name?datei(P().name):ARTEN[art].n;
 const belegt=()=>!!busy(KAM)||sequenz();
 
 function geaendert(){}
 
 /* ---------- Ablauf ---------- */
-/* Bildtyp, Anzahl und Belichtung werden danach zurückgestellt. Was vorher galt, liegt auf dem Server,
+/* Bildtyp, Anzahl, Belichtung und Objektname werden danach zurückgestellt. Was vorher galt, liegt auf dem Server,
    damit es auch klappt, wenn das iPad während der Serie eingeschlafen ist. */
 async function beginne(mehr){
   const b=eig(KAM,"AGENT_IMAGER_BATCH");if(!b)throw Error("Der Imager Agent ist nicht bereit.");
-  const vor=S.kal||{COUNT:b.items.COUNT,EXPOSURE:b.items.EXPOSURE};
-  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,art,um:Date.now(),...mehr}});
+  const vor=S.kal||{COUNT:b.items.COUNT,EXPOSURE:b.items.EXPOSURE,OBJECT:wert(KAM,"CCD_LOCAL_MODE","OBJECT")};
+  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,OBJECT:vor.OBJECT,art,um:Date.now(),...mehr}});
   await schalte(KAM,"CCD_FRAME_TYPE",art)}
 async function beende(){
   const k=S.kal;if(!k)return;
   await schalte(KAM,"CCD_FRAME_TYPE","LIGHT");
   await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:k.COUNT,EXPOSURE:k.EXPOSURE});
+  if(k.OBJECT!=null&&k.OBJECT!==wert(KAM,"CCD_LOCAL_MODE","OBJECT"))await schreibe("Text",KAM,"CCD_LOCAL_MODE",{OBJECT:k.OBJECT});
   await speichere({kal:null})}
 /* Läuft jede Sekunde: Ist die Serie vorbei, wird das Ergebnis notiert und zurückgestellt. */
 let raeumt=false;
@@ -79,6 +82,7 @@ async function nimmAuf(){
   arbeitet=true;
   try{
     await beginne({anzahl,zeit});
+    if(eig(KAM,"CCD_LOCAL_MODE"))await schreibe("Text",KAM,"CCD_LOCAL_MODE",{OBJECT:objekt()});
     await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:anzahl,EXPOSURE:zeit});
     await starte(KAM,"EXPOSURE");
   }catch(e){await beende().catch(()=>{});throw e}finally{arbeitet=false}}
@@ -95,6 +99,7 @@ function pruefe(){
   if(art==="DARK"&&!p.zeit)c.warn("Keine Session geplant","Die Belichtung lässt sich deshalb nicht vergleichen.");
   pruefKamera(c,{...p,anzahl:w.anzahl},art);
   if(p.gain==null)c.ok(`Gain ${wert(KAM,"CCD_GAIN","GAIN")??"–"}, Offset ${wert(KAM,"CCD_OFFSET","OFFSET")??"–"}`,"Muss derselbe sein wie bei den Lights.");
+  if(!belegt())c.ok("Objektname für die Dateien: "+objekt());
   if(wert(KAM,"AGENT_PROCESS_FEATURES","PAUSE_AFTER_TRANSIT"))c.nein("Die Serie würde am Meridian anhalten","",()=>schreibe("Switch",KAM,"AGENT_PROCESS_FEATURES",{PAUSE_AFTER_TRANSIT:false}),"Ausschalten");
   if(wert(KAM,"AGENT_PROCESS_FEATURES","MACRO_MODE"))c.nein("Fokus-Bracketing ist an","Der Fokus würde sich zwischen den Bildern verstellen.",()=>schreibe("Switch",KAM,"AGENT_PROCESS_FEATURES",{MACRO_MODE:false}),"Ausschalten");
   return c.l}

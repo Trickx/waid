@@ -43,7 +43,7 @@ Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Der Browser brauch
 
 Die Checkliste hat sieben Schritte: Planung, Geräte, Autofokus, Polar Alignment, Ziel und Kamerawinkel, Guiding, Aufnahme. Sie liest die Werte laufend aus INDIGO. Geändert wird nur etwas, wenn man einen Knopf drückt, und vor dem Anfahren eines Ziels und dem Parken wird gefragt. Plan und erledigte Schritte liegen auf dem Server und gelten für alle Geräte. Erledigte Schritte verfallen nach zwölf Stunden. Die einfache Aufnahmeserie macht keinen Meridian Flip, dafür braucht es eine Sequenz.
 
-Bei den Kalibrierbildern sucht Waid für Flats mit Testbildern die Belichtung, bis der hellste Farbkanal die gewünschte Helligkeit hat. Bei Darks ist die Belichtung aus dem Plan der Session vorgegeben und lässt sich ändern, Biases nutzen die kürzeste Zeit der Kamera. Danach stellt die Seite Bildtyp, Anzahl und Belichtung zurück. War sie dabei geschlossen, holt sie das beim nächsten Öffnen nach.
+Bei den Kalibrierbildern sucht Waid für Flats mit Testbildern die Belichtung, bis der hellste Farbkanal die gewünschte Helligkeit hat. Bei Darks ist die Belichtung aus dem Plan der Session vorgegeben und lässt sich ändern, Biases nutzen die kürzeste Zeit der Kamera. Als Objektname für die Dateien setzt Waid „Darks“, „Biases“ oder bei Flats das Ziel aus dem Plan. Danach stellt die Seite Bildtyp, Anzahl, Belichtung und Objektnamen zurück. War sie dabei geschlossen, holt sie das beim nächsten Öffnen nach.
 
 Beim Polar Alignment schwenkt die Montierung nach einer Rückfrage selbst. Die Übernahme aus Telescopius ändert nur das Ziel des Solvers und gespeicherte Sequenzen. Die alte Fassung einer Sequenz wird vorher in `/var/lib/waid` gesichert.
 

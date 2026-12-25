@@ -205,7 +205,6 @@ function erster(){for(let i=0;i<6;i++)if(!["ok","warn","weg"].includes(status(i)
 const offene=()=>SCHRITTE.slice(0,6).map((s,i)=>[i,status(i)]).filter(x=>x[1]==="nein"||x[1]==="offen").map(x=>`${x[0]+1}. ${SCHRITTE[x[0]].n}`);
 
 /* ---------- Handlungen ---------- */
-const datei=n=>String(n).replace(/[\\/:*?"<>|%']/g," ").trim().replace(/\s+/g,"_")||"Ziel";
 const serie=()=>({COUNT:P().anzahl,EXPOSURE:P().zeit,FRAMES_TO_SKIP_BEFORE_DITHER:P().dither>0?P().dither-1:-1});
 async function stelleEin(){
   const p=P(),s=solver();if(nimmtAuf())throw Error("Während der Aufnahme wird nichts verstellt.");
