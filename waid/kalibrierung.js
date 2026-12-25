@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/* Flats, Darks und Biases. Baut auf gemeinsam.js auf. */
+/* Flats, Flatdarks, Darks und Biases. Baut auf gemeinsam.js auf. */
 const ARTEN={
   FLAT:{n:"Flats",anzahl:30,t:"Flatpanel oder gleichmäßig heller Himmel. Fokus und Kamerawinkel müssen noch so stehen wie bei den Lights.",frage:"Liegt das Licht noch gleichmäßig auf der Öffnung?"},
+  DARKFLAT:{n:"Flatdarks",anzahl:30,t:"Teleskop abdecken oder Licht ganz aus. Belichtung, Gain und Offset müssen zu den Flats passen.",frage:"Ist das Teleskop abgedeckt, beim Newton auch hinten am Hauptspiegel?"},
   DARK:{n:"Darks",anzahl:20,t:"Teleskop abdecken. Belichtung, Gain, Offset und Temperatur müssen zu den Lights passen.",frage:"Ist das Teleskop abgedeckt, beim Newton auch hinten am Hauptspiegel?"},
   BIAS:{n:"Biases",anzahl:50,t:"Teleskop abdecken. Es wird mit der kürzesten Zeit belichtet, die die Kamera kann.",frage:"Ist das Teleskop abgedeckt, beim Newton auch hinten am Hauptspiegel?"}};
 const KURZ=.05, LANG=30;                       // Grenzen für die Flat-Belichtung in Sekunden
 let art=ARTEN[location.hash.slice(1).toUpperCase()]?location.hash.slice(1).toUpperCase():"FLAT";
 let schmutzig=false, arbeitet=false, abbruch=false, proben=[];
 const bereit=()=>{};
-const W=(a=art)=>({anzahl:ARTEN[a].anzahl,ziel:40,zeit:P().zeit||120,...(S.kalwahl||{})[a]});
+const flatzeit=()=>S.flat&&frisch(S.flat.um)?S.flat.zeit:null;
+/* Flatdarks folgen der Flat-Belichtung. Eine eigene Zeit gilt nur, bis die Flats neu gemessen werden. */
+const W=(a=art)=>{const w={anzahl:ARTEN[a].anzahl,ziel:40,zeit:a==="DARKFLAT"?flatzeit():P().zeit||120,...(S.kalwahl||{})[a]};
+  if(a==="DARKFLAT"&&(w.zu??null)!==flatzeit())w.zeit=flatzeit();
+  return w};
 const sek=x=>x<.001?"unter 1 ms":komma(x,x>=10?0:x>=1?1:3)+" s", proz=x=>komma(x*100,0)+" %";
 const kurz=()=>Math.max((grenze[KAM+"/CCD_EXPOSURE"]||{}).EXPOSURE||0,0);
 /* Die gemessene Belichtung gilt nur für denselben Gain. */
 const flat=()=>S.flat&&frisch(S.flat.um)&&gleich(S.flat.gain??-1,wert(KAM,"CCD_GAIN","GAIN")??-1)&&S.flat.ziel===W("FLAT").ziel?S.flat:null;
-const belichtung=(a=art)=>a==="BIAS"?kurz():a==="DARK"?W(a).zeit:flat()?flat().zeit:NaN;
+const belichtung=(a=art)=>a==="BIAS"?kurz():a!=="FLAT"?W(a).zeit??NaN:flat()?flat().zeit:NaN;
 /* Objektname für die Dateien: Flats gehören zum Ziel, Darks und Biases nicht. */
 const objekt=()=>art==="FLAT"&&P().name?datei(P().name):ARTEN[art].n;
 const belegt=()=>!!busy(KAM)||sequenz();
@@ -78,7 +83,7 @@ async function messe(){
   }finally{try{await beende()}finally{arbeitet=false;plane()}}}
 async function nimmAuf(){
   if(belegt())throw Error("Die Kamera ist gerade beschäftigt.");
-  const zeit=belichtung(),anzahl=W().anzahl;if(isNaN(zeit))throw Error("Erst die Helligkeit messen.");
+  const zeit=belichtung(),anzahl=W().anzahl;if(isNaN(zeit))throw Error(art==="FLAT"?"Erst die Helligkeit messen.":"Bitte die Belichtung eintragen.");
   arbeitet=true;
   try{
     await beginne({anzahl,zeit});
@@ -95,6 +100,11 @@ function pruefe(){
     if(!f)c.offen("Belichtung noch nicht gemessen",S.flat?"Gain oder Helligkeit wurden seitdem geändert, oder die Messung ist zu alt.":"");
     else if(f.zeit<.2)c.warn("Belichtung nur "+sek(f.zeit),"Manche Flatpanels geben dann Streifen. Besser dunkler stellen und neu messen.");
     else c.ok(`Belichtung ${sek(f.zeit)}, hellster Farbkanal bei ${proz(f.hell)}`)}
+  if(art==="DARKFLAT"){const f=flatzeit(),g=wert(KAM,"CCD_GAIN","GAIN");
+    if(w.zeit==null)c.offen("Belichtung der Flats ist nicht bekannt","Erst die Flats machen oder die Belichtung selbst eintragen.");
+    else if(f==null)c.warn("Belichtung "+sek(w.zeit),"Heute wurden keine Flats gemessen. Bitte selbst vergleichen.");
+    else gleich(w.zeit,f)?c.ok("Belichtung wie bei den Flats: "+sek(f)):c.warn(`Belichtung ${sek(w.zeit)}, bei den Flats waren es ${sek(f)}`,"Flatdarks brauchen dieselbe Zeit wie die Flats.");
+    if(f!=null&&g!==undefined&&S.flat.gain!==undefined&&!gleich(g,S.flat.gain))c.nein(`Gain steht auf ${g}, bei den Flats waren es ${S.flat.gain}`,"",setzeZahl(KAM,"CCD_GAIN",{GAIN:S.flat.gain}),"Setzen")}
   if(art==="DARK"&&p.zeit)gleich(w.zeit,p.zeit)?c.ok("Belichtung wie bei den Lights: "+sek(w.zeit)):c.warn(`Belichtung ${sek(w.zeit)}, im Plan stehen ${sek(p.zeit)}`,"Darks brauchen dieselbe Zeit wie die Lights.");
   if(art==="DARK"&&!p.zeit)c.warn("Keine Session geplant","Die Belichtung lässt sich deshalb nicht vergleichen.");
   pruefKamera(c,{...p,anzahl:w.anzahl},art);
@@ -125,12 +135,12 @@ const T={
 
 function formular(){
   const f=$("#wahl"),w=W();
-  f.querySelectorAll("[data-nur]").forEach(e=>{e.hidden=e.dataset.nur!==art});
-  for(const n of["anzahl","zeit","ziel"]){const e=f.elements[n];e.disabled=arbeitet||belegt();if(document.activeElement!==e)e.value=String(w[n]).replace(".",",")}}
+  f.querySelectorAll("[data-nur]").forEach(e=>{e.hidden=!e.dataset.nur.split(" ").includes(art)});
+  for(const n of["anzahl","zeit","ziel"]){const e=f.elements[n];e.disabled=arbeitet||belegt();if(document.activeElement!==e)e.value=String(w[n]??"").replace(".",",")}}
 $("#wahl").onsubmit=e=>{e.preventDefault();document.activeElement.blur()};
 $("#wahl").onchange=e=>{const n=e.target.name,v=Number(e.target.value.trim().replace(",",".")),gut=n==="anzahl"?Number.isInteger(v)&&v>=1&&v<=999:v>0&&v<=3600;
   e.target.blur();
-  if(gut){fehler="";speichere({kalwahl:{...S.kalwahl,[art]:{...(S.kalwahl||{})[art],[n]:v}}})}else zeigeFehler(Error("Bitte prüfen: "+(n==="anzahl"?"Anzahl von 1 bis 999":"Belichtung von 0 bis 3600 Sekunden")))};
+  if(gut){fehler="";speichere({kalwahl:{...S.kalwahl,[art]:{...(S.kalwahl||{})[art],[n]:v,...(art==="DARKFLAT"&&n==="zeit"?{zu:flatzeit()}:{})}}})}else zeigeFehler(Error("Bitte prüfen: "+(n==="anzahl"?"Anzahl von 1 bis 999":"Belichtung von 0 bis 3600 Sekunden")))};
 function zeige(){
   const da=offen&&standDa&&Date.now()-geladen>1200,l=da?pruefe():[];
   setze($("nav"),Object.entries(ARTEN).map(([a,x])=>{const e=(S.bilder||{})[a],g=e&&frisch(e.um);return`<button data-a="${a}" ${a===art?'aria-current="step"':""}><span class="z ${g?"ok":""}">${g?"✓":"○"}</span><span>${x.n}<small>${g?e.anzahl+" fertig":"offen"}</small></span></button>`}).join(""));

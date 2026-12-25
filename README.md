@@ -6,7 +6,7 @@ Es läuft direkt auf dem Astro-Rechner und braucht auf iPad, Mac oder Handy nur 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Polar Alignment:** zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube wohin zu drehen ist
 - **Telescopius:** übernimmt Koordinaten und Rotationswinkel eines Ziels, ohne das Teleskop zu bewegen
-- **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Darks und Biases auf
+- **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
 
 Der Name kommt vom Färberwaid, der Pflanze, aus der in Europa Indigo gewonnen wurde.
 
@@ -38,12 +38,12 @@ Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Der Browser brauch
 | `/` | Startseite |
 | `/session` | geführte Checkliste, mit `/session?probe` als Probelauf ohne Teleskop |
 | `/pa` | Polar Alignment, mit `/pa?probe` als Probelauf ohne Teleskop |
-| `/kalibrierung` | Flats, Darks und Biases, mit `/kalibrierung?probe` als Probelauf ohne Kamera |
+| `/kalibrierung` | Flats, Flatdarks, Darks und Biases, mit `/kalibrierung?probe` als Probelauf ohne Kamera |
 | `/telescopius` | zeigt die Adresse für die Custom URL in Telescopius |
 
 Die Checkliste hat sieben Schritte: Planung, Geräte, Autofokus, Polar Alignment, Ziel und Kamerawinkel, Guiding, Aufnahme. Sie liest die Werte laufend aus INDIGO. Geändert wird nur etwas, wenn man einen Knopf drückt, und vor dem Anfahren eines Ziels und dem Parken wird gefragt. Plan und erledigte Schritte liegen auf dem Server und gelten für alle Geräte. Erledigte Schritte verfallen nach zwölf Stunden. Die einfache Aufnahmeserie macht keinen Meridian Flip, dafür braucht es eine Sequenz.
 
-Bei den Kalibrierbildern sucht Waid für Flats mit Testbildern die Belichtung, bis der hellste Farbkanal die gewünschte Helligkeit hat. Bei Darks ist die Belichtung aus dem Plan der Session vorgegeben und lässt sich ändern, Biases nutzen die kürzeste Zeit der Kamera. Als Objektname für die Dateien setzt Waid „Darks“, „Biases“ oder bei Flats das Ziel aus dem Plan. Danach stellt die Seite Bildtyp, Anzahl, Belichtung und Objektnamen zurück. War sie dabei geschlossen, holt sie das beim nächsten Öffnen nach.
+Bei den Kalibrierbildern sucht Waid für Flats mit Testbildern die Belichtung, bis der hellste Farbkanal die gewünschte Helligkeit hat. Flatdarks übernehmen die Belichtung der Flats. Bei Darks ist die Belichtung aus dem Plan der Session vorgegeben und lässt sich ändern, Biases nutzen die kürzeste Zeit der Kamera. Als Objektname für die Dateien setzt Waid „Flatdarks“, „Darks“, „Biases“ oder bei Flats das Ziel aus dem Plan. Danach stellt die Seite Bildtyp, Anzahl, Belichtung und Objektnamen zurück. War sie dabei geschlossen, holt sie das beim nächsten Öffnen nach.
 
 Beim Polar Alignment schwenkt die Montierung nach einer Rückfrage selbst. Die Übernahme aus Telescopius ändert nur das Ziel des Solvers und gespeicherte Sequenzen. Die alte Fassung einer Sequenz wird vorher in `/var/lib/waid` gesichert.
 

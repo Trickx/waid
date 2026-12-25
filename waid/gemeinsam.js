@@ -82,9 +82,9 @@ function liste(){const l=[];const f=(s)=>(t,u,fix,name)=>{l.push({s,t,u,fix,name
 const setzeZahl=(g,p,i)=>()=>zahlSetzen(g,p,i), setzeAn=(g,p,i)=>()=>schalte(g,p,i);
 const gleich=(a,b)=>Math.abs(a-b)<1e-6;
 
-/* Kamera prüfen. art ist LIGHT, FLAT, DARK oder BIAS, p enthält den Plan und die Anzahl der Bilder. */
+/* Kamera prüfen. art ist LIGHT, FLAT, DARKFLAT, DARK oder BIAS, p enthält den Plan und die Anzahl der Bilder. */
 function pruefKamera(c,p,art="LIGHT"){
-  const kam=gewaehlt(KAM,"FILTER_CCD_LIST"),licht=art==="LIGHT";
+  const kam=gewaehlt(KAM,"FILTER_CCD_LIST"),licht=art==="LIGHT",flat=art==="FLAT"||art==="DARKFLAT";
   if(!kam)c.nein("Keine Aufnahmekamera gewählt","Imager Agent, Kamera wählen.");
   else{
     eig(KAM,"FILTER_CCD_LIST").state==="Alert"?c.nein(kam+" meldet einen Fehler"):c.ok("Kamera: "+kam);
@@ -100,8 +100,8 @@ function pruefKamera(c,p,art="LIGHT"){
       if(!licht){ // Hier kein Knopf zum Kühlen: Er würde eine langsame Abkühlung überholen.
         const wo="Auf der Seite Session kühlen oder die Konfiguration laden.";
         if(p.temp==null)k.items.ON?c.ok(`Kühlung läuft, Sensor ${komma(t)} °C`):c.warn("Kühlung ist aus","Darks und Biases müssen zur Temperatur der Lights passen.");
-        else if(!k.items.ON)c[art==="FLAT"?"warn":"nein"]("Kühlung ist aus","Geplant sind "+komma(p.temp,0)+" °C. "+wo);
-        else Math.abs(t-p.temp)<=.5?c.ok(`Sensor ${komma(t)} °C, wie geplant`):c[art==="FLAT"?"warn":"offen"](`Sensor ${komma(t)} °C, geplant ${komma(p.temp,0)} °C`,art==="FLAT"?"Für Flats nicht entscheidend.":"Warten, bis die Temperatur steht.");
+        else if(!k.items.ON)c[flat?"warn":"nein"]("Kühlung ist aus","Geplant sind "+komma(p.temp,0)+" °C. "+wo);
+        else Math.abs(t-p.temp)<=.5?c.ok(`Sensor ${komma(t)} °C, wie geplant`):c[flat?"warn":"offen"](`Sensor ${komma(t)} °C, geplant ${komma(p.temp,0)} °C`,flat?"Bei kurzen Belichtungen nicht entscheidend.":"Warten, bis die Temperatur steht.");
       }
       else if(p.temp==null)c.warn(k.items.ON?`Kühlung läuft, Sensor ${komma(t)} °C`:"Keine Kühlung geplant",k.items.ON?"Im Plan steht keine Solltemperatur.":"Darks passen dann nur bei gleicher Temperatur.");
       else if(!k.items.ON)c.nein("Kühlung ist aus","Geplant sind "+komma(p.temp,0)+" °C.",kuehle,"Kühlen");

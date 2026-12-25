@@ -5,7 +5,7 @@
   /             Startseite
   /session      geführte Checkliste, ihr Stand liegt in STATE_DIRECTORY
   /pa           Polar Alignment
-  /kalibrierung Flats, Darks und Biases
+  /kalibrierung Flats, Flatdarks, Darks und Biases
   /telescopius  Ziel aus Telescopius übernehmen
 """
 import html
@@ -31,7 +31,7 @@ START = """<h1>Waid</h1>
 <h2><a href="/pa">Polar Alignment</a></h2>
 <small>Zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube zu drehen ist.</small>
 <h2><a href="/kalibrierung">Kalibrierbilder</a></h2>
-<small>Misst die Belichtung für Flats und nimmt Flats, Darks und Biases auf.</small>
+<small>Misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf.</small>
 <h2><a href="/telescopius">Ziel aus Telescopius</a></h2>
 <small>Übernimmt Koordinaten und Kamerawinkel, ohne die Montierung zu bewegen.</small>"""
 

@@ -10,7 +10,7 @@ class Probe{
     d(MON,"FILTER_MOUNT_LIST","Switch",{NONE:false,Montierung:true});d(MON,"MOUNT_INFO","Text",{MODEL:"EQ6-R Pro"});d(MON,"MOUNT_PARK","Switch",{PARKED:true,UNPARKED:false});
     d(MON,"MOUNT_TRACKING","Switch",{ON:false,OFF:true});d(MON,"MOUNT_TRACK_RATE","Switch",{SIDEREAL:true,LUNAR:false});d(MON,"AGENT_START_PROCESS","Switch",{PARK:false,UNPARK:false});
     d(KAM,"FILTER_CCD_LIST","Switch",{NONE:false,Hauptkamera:true});d(KAM,"FILTER_FOCUSER_LIST","Switch",{NONE:false,EAF:true});d(KAM,"FILTER_RELATED_AGENT_LIST","Switch",{[GUI]:true,[MON]:true,[PL]:true});
-    d(KAM,"CCD_FRAME_TYPE","Switch",{LIGHT:false,DARK:false,FLAT:true});d(KAM,"CCD_UPLOAD_MODE","Switch",{CLIENT:true,LOCAL:false,BOTH:false});d(KAM,"CCD_IMAGE_FORMAT","Switch",{FITS:true,JPEG:false});
+    d(KAM,"CCD_FRAME_TYPE","Switch",{LIGHT:false,BIAS:false,DARK:false,FLAT:true,DARKFLAT:false});d(KAM,"CCD_UPLOAD_MODE","Switch",{CLIENT:true,LOCAL:false,BOTH:false});d(KAM,"CCD_IMAGE_FORMAT","Switch",{FITS:true,JPEG:false});
     d(KAM,"CCD_FRAME","Number",{LEFT:0,TOP:0,WIDTH:6224,HEIGHT:4168,BITS_PER_PIXEL:16});d(KAM,"CCD_INFO","Number",{WIDTH:6224,HEIGHT:4168});d(KAM,"CCD_GAIN","Number",{GAIN:0});d(KAM,"CCD_OFFSET","Number",{OFFSET:20});
     d(KAM,"CCD_IMAGE","BLOB",{IMAGE:""});
     d(KAM,"CCD_COOLER","Switch",{ON:false,OFF:true});d(KAM,"CCD_COOLER_POWER","Number",{POWER:0});d(KAM,"CCD_TEMPERATURE","Number",{TEMPERATURE:8});d(KAM,"CCD_LENS","Number",{FOCAL_LENGTH:75});d(KAM,"CCD_LENS_FOV","Number",{PIXEL_SCALE_WIDTH:.000287});

@@ -41,4 +41,4 @@ dialog h2{font-size:21px}dialog p{white-space:pre-line;color:var(--tx)}dialog di
 #probe{background:var(--mi);color:#1a1200;border-radius:8px;padding:2px 10px;font-weight:650;font-size:14px}
 #log{font-size:15px;color:var(--le);margin:0;padding:0;list-style:none}
 @media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(7,1fr);gap:4px}nav button{display:block;text-align:center;padding:4px 0;min-height:48px}nav button span:last-child{display:none}.liste li{grid-template-columns:22px 1fr}.liste li button{grid-column:2;justify-self:start}}
-@media(max-width:760px){.kalib nav{grid-template-columns:repeat(3,1fr)}.kalib nav button span:last-child{display:block}}
+@media(max-width:760px){.kalib nav{grid-template-columns:repeat(4,1fr)}.kalib nav button{font-size:15px}.kalib nav button span:last-child{display:block}}
