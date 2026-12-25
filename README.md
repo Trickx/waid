@@ -45,7 +45,7 @@ Die Checkliste hat sieben Schritte: Planung, Geräte, Autofokus, Polar Alignment
 
 Bei den Kalibrierbildern sucht Waid für Flats mit Testbildern die Belichtung, bis der hellste Farbkanal die gewünschte Helligkeit hat. Flatdarks übernehmen die Belichtung der Flats. Bei Darks ist die Belichtung aus dem Plan der Session vorgegeben und lässt sich ändern, Biases nutzen die kürzeste Zeit der Kamera. Als Objektname für die Dateien setzt Waid „Flatdarks“, „Darks“, „Biases“ oder bei Flats das Ziel aus dem Plan. Danach stellt die Seite Bildtyp, Anzahl, Belichtung und Objektnamen zurück. War sie dabei geschlossen, holt sie das beim nächsten Öffnen nach.
 
-Beim Polar Alignment schwenkt die Montierung nach einer Rückfrage selbst. Die Übernahme aus Telescopius ändert nur das Ziel des Solvers und gespeicherte Sequenzen. Die alte Fassung einer Sequenz wird vorher in `/var/lib/waid` gesichert.
+Beim Polar Alignment schwenkt die Montierung nach einer Rückfrage selbst. Die Übernahme aus Telescopius ändert nur das Ziel des Solvers und gespeicherte Sequenzen. In der Sequenz setzt sie das Ziel beim Anfahren und in den Höhenprüfungen, auf Wunsch auch den Objektnamen und das Dithering. Die alte Fassung einer Sequenz wird vorher in `/var/lib/waid` gesichert.
 
 ## Entwicklung
 

@@ -76,6 +76,13 @@ def aendere_stand(teil):
         os.replace(pfad + ".neu", pfad)
 
 
+def plan_dither():
+    """Nach jedem wievielten Bild laut Plan gedithert wird, 0 heißt nie."""
+    plan = lies_stand().get("plan")
+    wert = plan.get("dither", 1) if isinstance(plan, dict) else 1
+    return int(wert) if isinstance(wert, (int, float)) and 0 <= wert <= 100 else 1
+
+
 def plane_ziel(ziel):
     """Trägt ein Ziel aus Telescopius in den Plan der Session ein. Lights und Kamerawerte bleiben."""
     plan = {"anzahl": 60, "zeit": 120, "dither": 1, "weg": "serie", **lies_stand().get("plan", {})}
@@ -116,7 +123,7 @@ class Anfrage(BaseHTTPRequestHandler):
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
             if u.path == "/telescopius/ziel":
-                return self.antwort(telescopius.ziel_seite(telescopius.lies_ziel(q)))
+                return self.antwort(telescopius.ziel_seite(telescopius.lies_ziel(q), plan_dither()))
             if u.path == "/telescopius/winkel":
                 soll = telescopius.lies_ziel({"ra": "0", "dec": "0", "pa": q.get("soll", "0")})["pa"] or 0
                 with telescopius.Indigo() as ind:
@@ -166,7 +173,8 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.fehler("Ungültige Anfrage.")
             q = {k: v[0] for k, v in parse_qs(self.rfile.read(laenge).decode("utf-8", "replace")).items()}
             ziel = telescopius.lies_ziel(q)
-            getan = telescopius.uebernimm(ziel, q.get("wahl", ""), q.get("objekt") == "1")
+            getan = telescopius.uebernimm(ziel, q.get("wahl", ""), q.get("objekt") == "1",
+                                          max(1, plan_dither()) if q.get("dithern") == "1" else 0)
             plane_ziel(ziel)
             with telescopius.Indigo() as ind:
                 ind.lade()

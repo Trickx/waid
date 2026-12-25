@@ -12,6 +12,12 @@ SEQ = ('var sequence = new Sequence("#SEQUENCE Nacht");\nsequence.load_config("A
        'sequence.precise_goto(5, 1.5, 2);\nsequence.set_file_template("%o_Ü");\nsequence.start();\n')
 ZWEI = 'var sequence = new Sequence("#SEQUENCE Zwei");\nsequence.set_object_name("A");\nsequence.slew(1, -2.5);\nsequence.slew(3, 4);\nsequence.start();\n'
 
+# Vorlage für die ganze Nacht mit abweichenden Platzhaltern in Warten und Anfahren
+NACHT = ('var sequence = new Sequence("#SEQUENCE Lang");\nsequence.set_object_name("ZIEL");\n'
+         '//sequence.wait_until_target_altitude_above(30, 0, -90);\nsequence.wait_until_target_altitude_above(30, 0, -90);\n'
+         'sequence.precise_goto(5, 0, 90);\nsequence.start_guiding();\nsequence.repeat(20, function() {\n'
+         '\tsequence.break_if_target_altitude_below(25, 0, -90);\n\tsequence.capture_batch(10, 120);\n});\nsequence.start();\n')
+
 def frisch():
     S, P = z.SCRIPTING, "Platesolver Agent"
     return {(S, "AGENT_SCRIPTING_ADD_SCRIPT"): ["Text", "Ok", {"NAME": "", "SCRIPT": ""}],
@@ -73,6 +79,25 @@ class T(unittest.TestCase):
     def test_eins_von_zwei(self):
         ruf("/telescopius/uebernehmen", {**M31, "dec": "-5.5", "wahl": "AGENT_SCRIPTING_SCRIPT_1|1|-2.5", "objekt": "1"})
         self.assertEqual(welt[(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_1")][2]["SCRIPT"], ZWEI.replace("1, -2.5", "0.7123, -5.5"))
+    def test_lange_nacht(self):
+        k, g = (z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_3"), ("Guider Agent", "AGENT_GUIDER_SETTINGS")
+        d = {**M31, "wahl": "AGENT_SCRIPTING_SCRIPT_3|0|90", "objekt": "1"}
+        fertig = (NACHT.replace("\nsequence.wait_until_target_altitude_above(30, 0, -90)", "\nsequence.wait_until_target_altitude_above(30, 0.7123, 41.26875)")
+                  .replace("(25, 0, -90)", "(25, 0.7123, 41.26875)").replace("(5, 0, 90)", "(5, 0.7123, 41.26875)").replace('"ZIEL"', '"M_31"'))
+        for extra, plan, dith in (({}, 1, None), ({"dithern": "1"}, 1, "1.5, 40, 0"), ({"dithern": "1"}, 3, "1.5, 40, 2")):
+            welt.clear(); welt.update(frisch()); welt[k] = ["Text", "Ok", {"NAME": "#SEQUENCE Lang", "SCRIPT": NACHT}]
+            welt[g] = ["Number", "Ok", {"DITHERING_MAX_AMOUNT": 1.5, "DITHERING_SETTLE_TIME_LIMIT": 40}]
+            self.stand(json.dumps({"plan": {"dither": plan}})); geschrieben.clear()
+            t = self.seite()[1]; self.assertIn('name="dithern" value="1" checked', t); self.assertIn("auch in der Höhenprüfung", t)
+            c, t = ruf("/telescopius/uebernehmen", {**d, **extra}); self.assertEqual(c, 200, t)
+            soll = fertig.replace("\nsequence.precise_goto", f"\nsequence.enable_dithering({dith});\nsequence.precise_goto") if dith else fertig
+            self.assertEqual(welt[k][2]["SCRIPT"], soll); self.assertNotIn(g, geschrieben)
+        self.assertNotIn('name="dithern"', self.seite()[1])  # steht jetzt drin, also kein zweites Mal
+        # Nochmal mit anderem Ziel: alle Stellen wandern mit, das Dithering bleibt einmal.
+        ruf("/telescopius/uebernehmen", {**d, "dec": "10", "wahl": "AGENT_SCRIPTING_SCRIPT_3|0.7123|41.26875", "dithern": "1"})
+        self.assertEqual(welt[k][2]["SCRIPT"], soll.replace("41.26875", "10"))
+        self.stand('{"plan": {"dither": 0}}'); welt[k][2]["SCRIPT"] = NACHT
+        self.assertIn('name="dithern" value="1">', self.seite()[1])
     def test_nur_solver(self):
         ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"}); self.assertEqual(geschrieben, [("Platesolver Agent", z.ZIEL_EIGENSCHAFT)])
     def test_sperren(self):

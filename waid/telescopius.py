@@ -17,6 +17,7 @@ from seite import seite
 INDIGO = (os.environ.get("INDIGO_HOST", "127.0.0.1"), int(os.environ.get("INDIGO_PORT", "7624")))
 SICHERUNG = os.environ.get("STATE_DIRECTORY") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sicherung")
 SCRIPTING = "Scripting Agent"
+GUIDER = "Guider Agent"
 SOLVER = ("Platesolver Agent", "Astrometry Agent", "ASTAP Agent")
 ZIEL_EIGENSCHAFT = "AGENT_PLATESOLVER_GOTO_SETTINGS"
 SKRIPT = re.compile(r"AGENT_SCRIPTING_SCRIPT_\d+$")
@@ -24,6 +25,11 @@ ZAHL = r"[+-]?\d+\.?\d*"
 # Nur aktive Bausteine: Zeilen, die mit // beginnen, bleiben unberührt.
 GOTO = re.compile(r"^(?P<vor>[^\S\n]*sequence\.(?:precise_goto\(\s*%s\s*,\s*|slew\(\s*))(?P<ra>%s)\s*,\s*(?P<dec>%s)(?P<nach>\s*\);)"
                   % (ZAHL, ZAHL, ZAHL), re.M)
+# Warten auf die Zielhöhe und Abbruch darunter nennen das Ziel ein zweites Mal: Höhe, RA, Dec.
+HOEHE = re.compile(r"^(?P<vor>[^\S\n]*sequence\.(?:wait_until_target_altitude_above|break_if_target_altitude_below)\(\s*%s\s*,\s*)"
+                   r"(?P<ra>%s)\s*,\s*(?P<dec>%s)(?P<nach>\s*\);)" % (ZAHL, ZAHL, ZAHL), re.M)
+DITHERN = re.compile(r"^[^\S\n]*sequence\.(?:en|dis)able_dithering\(", re.M)
+GUIDING = re.compile(r"^[^\S\n]*sequence\.start_guiding\w*\(", re.M)
 OBJEKT = re.compile(r'^([^\S\n]*sequence\.set_object_name\()"(?:[^"\\]|\\.)*"(\s*\);)', re.M)
 
 
@@ -121,6 +127,7 @@ class Indigo:
     def lade(self):
         for geraet in (SCRIPTING,) + SOLVER:
             self._sende({"getProperties": {"version": 512, "client": "Waid", "device": geraet}})
+        self._sende({"getProperties": {"version": 512, "client": "Waid", "device": GUIDER, "name": "AGENT_GUIDER_SETTINGS"}})
         self._lies(0.5, 5)
 
     def schreibe(self, art, geraet, name, items):
@@ -191,6 +198,8 @@ def lage(ind):
     w = ind.werte
     solver = next((s for s in SOLVER if (s, ZIEL_EIGENSCHAFT) in w), None)
     erg = {"solver": solver, "winkel": None, "ziel": None, "stellen": [], "sperre": None}
+    guiding = w.get((GUIDER, "AGENT_GUIDER_SETTINGS"), {}).get("items", {})
+    erg["dithern"] = (float(guiding.get("DITHERING_MAX_AMOUNT") or 1), float(guiding.get("DITHERING_SETTLE_TIME_LIMIT") or 60))
     if (SCRIPTING, "AGENT_SCRIPTING_ADD_SCRIPT") not in w:
         erg["sperre"] = "Der Scripting Agent ist auf dem INDIGO-Server nicht geladen."
     if w.get((SCRIPTING, "SEQUENCE_STATE"), {}).get("state") == "Busy":
@@ -220,16 +229,27 @@ def lage(ind):
         for nr, (koord, treffer) in enumerate(gruppen.items(), 1):
             erg["stellen"].append({"id": f"{name}|{dezimal(koord[0], 9)}|{dezimal(koord[1], 9)}", "skript": name,
                                    "titel": titel, "nr": nr, "anzahl": len(gruppen), "koord": koord,
-                                   "bausteine": len(treffer), "objekt": bool(OBJEKT.search(text)), "text": text})
+                                   "bausteine": len(treffer), "objekt": bool(OBJEKT.search(text)),
+                                   "hoehe": len(gruppen) == 1 and bool(HOEHE.search(text)),
+                                   "dithern": bool(GUIDING.search(text)) and not DITHERN.search(text), "text": text})
     return erg
 
 
-def neuer_text(stelle, ziel, mit_name):
-    def koord(m):
-        if (float(m["ra"]), float(m["dec"])) != stelle["koord"]:
+def neuer_text(stelle, ziel, mit_name, dithern=None):
+    def koord(m, alle=False):
+        if not alle and (float(m["ra"]), float(m["dec"])) != stelle["koord"]:
             return m[0]
         return f"{m['vor']}{dezimal(ziel['ra'])}, {dezimal(ziel['dec'])}{m['nach']}"
-    text = GOTO.sub(koord, stelle["text"])
+    text = stelle["text"]
+    if dithern and stelle["dithern"]:
+        # Vor das Anfahren, damit es außerhalb der Aufnahmeschleife steht.
+        erstes = GOTO.search(text)
+        einzug = re.match(r"[^\S\n]*", erstes[0])[0]
+        werte = ", ".join(dezimal(x) for x in dithern)
+        text = f"{text[:erstes.start()]}{einzug}sequence.enable_dithering({werte});\n{text[erstes.start():]}"
+    text = GOTO.sub(koord, text)
+    # Gibt es nur ein Ziel, gelten auch abweichende Höhenprüfungen ihm, etwa Platzhalter.
+    text = HOEHE.sub(lambda m: koord(m, stelle["anzahl"] == 1), text)
     # Bei mehreren Zielen in einer Sequenz ist unklar, welcher Name gemeint ist.
     if mit_name and stelle["anzahl"] == 1:
         neu = json.dumps(dateiname(ziel["name"]), ensure_ascii=False)
@@ -245,7 +265,8 @@ def sichere(stelle):
         f.write(stelle["text"])
 
 
-def uebernimm(ziel, wahl, mit_name):
+def uebernimm(ziel, wahl, mit_name, dither=0):
+    """dither: nach jedem wievielten Bild gedithert wird, 0 lässt die Sequenz in diesem Punkt, wie sie ist."""
     with Indigo() as ind:
         ind.lade()
         l = lage(ind)
@@ -260,7 +281,7 @@ def uebernimm(ziel, wahl, mit_name):
             raise Fehler("Auf dem INDIGO-Server ist kein Solver geladen.")
         getan = []
         if stelle:
-            text = neuer_text(stelle, ziel, mit_name)
+            text = neuer_text(stelle, ziel, mit_name, (*l["dithern"], dither - 1) if dither > 0 else None)
             if text != stelle["text"]:
                 sichere(stelle)
                 if ind.schreibe("Text", SCRIPTING, stelle["skript"], {"SCRIPT": text}).get("SCRIPT") != text:
@@ -302,7 +323,7 @@ def koord_zeile(ra, dec):
     return f"RA {grad(ra, 'h')}, Dec {grad(dec, '°', True)}"
 
 
-def ziel_seite(ziel):
+def ziel_seite(ziel, dither=1):
     e = html.escape
     kopf = (f"<h1>{e(ziel['name'])}</h1><dl><dt>RA</dt><dd>{grad(ziel['ra'], 'h')}</dd>"
             f"<dt>Dec</dt><dd>{grad(ziel['dec'], '°', True)}</dd>"
@@ -320,7 +341,7 @@ def ziel_seite(ziel):
     for s in l["stellen"]:
         zusatz = f", Ziel {s['nr']} von {s['anzahl']}" if s["anzahl"] > 1 else ""
         wahl += (f'<label><input type="radio" name="wahl" value="{e(s["id"])}"{" checked" if erste else ""}>'
-                 f"<span>Sequenz „{e(s['titel'])}“{zusatz}<small>Bisher {koord_zeile(*s['koord'])}</small></span></label>")
+                 f"<span>Sequenz „{e(s['titel'])}“{zusatz}<small>Bisher {koord_zeile(*s['koord'])}{', auch in der Höhenprüfung' if s['hoehe'] else ''}</small></span></label>")
         erste = False
     if l["solver"]:
         wahl += (f'<label><input type="radio" name="wahl" value="nur-solver"{" checked" if erste else ""}>'
@@ -331,6 +352,11 @@ def ziel_seite(ziel):
     if any(s["objekt"] and s["anzahl"] == 1 for s in l["stellen"]):
         wahl += ('<label><input type="checkbox" name="objekt" value="1" checked><span>Objektnamen der Sequenz auf '
                  f"„{e(dateiname(ziel['name']))}“ setzen<small>Steht dann in den Dateinamen</small></span></label>")
+    ohne = [s["titel"] for s in l["stellen"] if s["dithern"]]
+    if ohne:
+        takt = "nach jedem Bild" if dither < 2 else f"nach jedem {dither}. Bild"
+        wahl += (f'<label><input type="checkbox" name="dithern" value="1"{" checked" if dither > 0 else ""}><span>Dithering in der Sequenz '
+                 f"einschalten, {takt}<small>Fehlt bisher in „{e('“, „'.join(dict.fromkeys(ohne)))}“</small></span></label>")
     if not l["stellen"]:
         wahl += ('<p class="hinweis">Keine Sequenz enthält den Baustein Precise goto oder Slew. '
                  "Lege ihn in A1 an und lade diese Seite neu.</p>")

@@ -37,7 +37,8 @@ const rest=(soll,ist)=>(((soll-ist+90)%180)+180)%180-90;
 /* Liest eine gespeicherte Sequenz so weit, wie es für den Vergleich nötig ist. */
 function sequenzen(){return Object.entries(G[SKR]||{}).filter(([n,x])=>/^AGENT_SCRIPTING_SCRIPT_\d+$/.test(n)&&/new Sequence\(/.test(x.items.SCRIPT||"")).map(([n,x])=>({id:n,titel:String(x.items.NAME).replace(/^#SEQUENCE\s+/,""),text:x.items.SCRIPT.replace(/^\s*\/\/.*$/gm,"")}))}
 function plansequenz(){return P().weg&&P().weg!=="serie"?sequenzen().find(s=>s.titel===P().weg):null}
-function inhalt(text){const z="\\s*([+-]?[\\d.]+)\\s*",o={ziele:[],serien:[],schleife:/\.repeat\(/.test(text),flip:/\.enable_meridian_flip\(/.test(text),guiding:/\.(start_guiding|calibrate_guiding)/.test(text)};
+function inhalt(text){const z="\\s*([+-]?[\\d.]+)\\s*",o={ziele:[],serien:[],schleife:/\.repeat\(/.test(text),flip:/\.enable_meridian_flip\(/.test(text),guiding:/\.(start_guiding|calibrate_guiding)/.test(text),dithern:/\.enable_dithering\(/.test(text),hoehe:[],objekt:(text.match(/\.set_object_name\(\s*"((?:[^"\\]|\\.)*)"/)||[])[1]};
+  for(const m of text.matchAll(RegExp("\\.(?:wait_until_target_altitude_above|break_if_target_altitude_below)\\("+z+","+z+","+z+"\\)","g")))o.hoehe.push([+m[2],+m[3]]);
   for(const m of text.matchAll(RegExp("\\.precise_goto\\("+z+","+z+","+z+"\\)","g")))o.ziele.push([+m[2],+m[3]]);
   for(const m of text.matchAll(RegExp("\\.slew\\("+z+","+z+"\\)","g")))o.ziele.push([+m[1],+m[2]]);
   for(const m of text.matchAll(RegExp("\\.capture_batch\\((?:\\s*\"[^\"]*\"\\s*,)?"+z+","+z+"\\)","g")))o.serien.push([+m[1],+m[2]]);
@@ -67,6 +68,11 @@ function pruefPlan(){
     else{const i=inhalt(q.text),link=`Mit „Ziel aus Telescopius“ oder in A1 ändern.`;
       if(!i.ziele.length)c.warn("Die Sequenz fährt kein Ziel an","Das Teleskop muss vorher auf dem Ziel stehen.");
       else i.ziele.some(z=>abstand(z[0],z[1],p.ra,p.dec)<.02)?c.ok("Sequenz enthält das geplante Ziel"):c.nein("Die Sequenz fährt ein anderes Ziel an: RA "+sexa(i.ziele[0][0],true)+", Dec "+sexa(i.ziele[0][1]),link);
+      const fremd=i.hoehe.find(z=>abstand(z[0],z[1],p.ra,p.dec)>=.02);
+      if(fremd)c.nein("Die Sequenz prüft die Höhe eines anderen Ziels: RA "+sexa(fremd[0],true)+", Dec "+sexa(fremd[1]),"Sie wartet sonst womöglich die ganze Nacht. "+link);
+      else if(i.hoehe.length)c.ok("Höhenprüfung gilt dem geplanten Ziel");
+      if(p.dither>0&&i.guiding&&!i.dithern)c.warn("Die Sequenz schaltet Dithering nicht ein",link);
+      if(i.objekt!==undefined&&i.objekt!==datei(p.name))c.warn("Objektname in der Sequenz: "+(i.objekt||"leer"),"Er steht im Dateinamen. "+link);
       if(!i.serien.length)c.nein("Die Sequenz nimmt keine Bilder auf","In A1 den Baustein für die Aufnahmeserie ergänzen.");
       else if(i.schleife)c.warn("Die Sequenz enthält Schleifen","Anzahl der Lights bitte in A1 prüfen.");
       else i.serien.reduce((s,x)=>s+x[0],0)===p.anzahl&&i.serien.every(x=>gleich(x[1],p.zeit))?c.ok("Lights in der Sequenz stimmen"):c.nein("In der Sequenz stehen andere Lights: "+i.serien.map(x=>x[0]+" × "+x[1]+" s").join(", "),"In A1 oder hier im Plan anpassen.")}
