@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Prüft die Seite gegen einen nachgebauten INDIGO-Server. Aufruf: python3 tests/test_waid.py [--demo]"""
-import array, json, os, socketserver, struct, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
+import array, contextlib, io, json, os, socket, socketserver, struct, sys, tempfile, threading, unittest, urllib.error, urllib.parse, urllib.request
 os.environ["STATE_DIRECTORY"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "waid"))
 import helligkeit
@@ -42,6 +42,7 @@ class Srv(socketserver.ThreadingTCPServer): daemon_threads = True; allow_reuse_a
 
 ind = Srv(("127.0.0.1", 0), Falsch); threading.Thread(target=ind.serve_forever, daemon=True).start()
 z.INDIGO = ind.server_address
+PROTOKOLL = server.Anfrage.log_message
 server.Anfrage.log_message = lambda *a: None
 web = server.ThreadingHTTPServer(("127.0.0.1", 8095 if "--demo" in sys.argv else 0), server.Anfrage); threading.Thread(target=web.serve_forever, daemon=True).start()
 BASIS = f"http://127.0.0.1:{web.server_port}"
@@ -146,6 +147,15 @@ class T(unittest.TestCase):
             c, t = ruf("/kalibrierung/helligkeit?bild=/blob/0x7f.raw"); self.assertEqual((c, json.loads(t)["voll"]), (200, 65535))
             for p in ("/blob/0x8.raw", "/blob/0x7f.jpeg", "/mng.html", "@boese.example/blob/0x7f.raw", ""): self.assertEqual(ruf("/kalibrierung/helligkeit?bild=" + p)[0], 400, p)
         finally: z.INDIGO = alt; s.shutdown()
+    def test_verbindung_ohne_anfrage(self):
+        # Browser öffnen Verbindungen auf Vorrat. Läuft so eine ab, gibt es noch keinen Pfad.
+        class Kurz(server.Anfrage): timeout = .2; log_message = PROTOKOLL
+        s = server.ThreadingHTTPServer(("127.0.0.1", 0), Kurz); threading.Thread(target=s.serve_forever, daemon=True).start()
+        aus = io.StringIO()
+        with contextlib.redirect_stderr(aus):
+            with socket.create_connection(s.server_address, 5) as c: self.assertEqual(c.recv(1), b"")
+            s.shutdown(); s.server_close()
+        self.assertNotIn("Traceback", aus.getvalue())
     def test_offline(self):
         alt = z.INDIGO; z.INDIGO = ("127.0.0.1", 1)
         try: self.assertIn("antwortet nicht", self.seite()[1])

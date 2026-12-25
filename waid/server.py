@@ -183,7 +183,8 @@ class Anfrage(BaseHTTPRequestHandler):
             self.fehler("Ungültige Anfrage.")
 
     def log_message(self, muster, *werte):
-        if self.path != "/session/stand" and "/telescopius/winkel" not in self.path:
+        pfad = getattr(self, "path", None)  # fehlt, wenn eine Verbindung ohne Anfrage abläuft
+        if pfad and pfad != "/session/stand" and "/telescopius/winkel" not in pfad:
             sys.stderr.write(muster % werte + "\n")
 
 
