@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="de" data-host="" data-port="7624">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Polar Alignment</title>
+<style>
+:root{--bg:#101418;--fl:#1a2027;--ln:#323b45;--tx:#eef2f5;--le:#9fabb7;--ak:#5aa9ff;--gut:#4cc36a;--mi:#e5b13a;--sl:#ff6b5e}
+body.nacht{--bg:#0a0000;--fl:#180303;--ln:#4a1212;--tx:#ff6a5a;--le:#b8463a;--ak:#ff5040;--gut:#ff8a70;--mi:#ff5a48;--sl:#ff3020}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.4 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+body{padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 100px max(14px,env(safe-area-inset-left));max-width:1240px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+h1{font-size:20px;margin:0;flex:1}h1 a,#zurueck{color:var(--ak)}
+button,select{font:inherit;color:inherit;background:var(--fl);border:1px solid var(--ln);border-radius:10px;min-height:44px;padding:6px 14px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.haupt{background:var(--ak);border-color:var(--ak);color:#04121f;font-weight:650}
+button.stopp{border-color:var(--sl);color:var(--sl);font-weight:650}
+.fl{background:var(--fl);border:1px solid var(--ln);border-radius:14px;padding:14px 16px}
+#lage{font-size:19px;font-weight:600;margin-bottom:12px;border-left:8px solid var(--le)}
+#lage small{display:block;font-weight:400;font-size:15px;color:var(--le)}
+#lage.drehen{border-left-color:var(--gut)}#lage.warten{border-left-color:var(--mi)}#lage.fehler{border-left-color:var(--sl)}
+main{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;gap:12px;align-items:start}
+#scheibe svg{width:100%;display:block}
+#summe{text-align:center;font-size:17px;color:var(--le)}#summe b{font-size:30px;font-variant-numeric:tabular-nums}
+.karten{display:grid;gap:12px}
+.karte{display:grid;grid-template-columns:1fr 220px;gap:6px 14px;align-items:center}
+.karte h2{font-size:16px;margin:0;color:var(--le);font-weight:600}
+.wert{font-size:50px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.richtung{font-size:21px;font-weight:650}
+.karte ol{margin:8px 0 0;padding-left:24px}.karte li{padding:2px 0}
+.karte svg{width:220px}
+.hinweis{grid-column:1/-1;font-size:15px;color:var(--mi)}
+.hinweis:empty{display:none}
+.gut{color:var(--gut)}.mittel{color:var(--mi)}.schlecht{color:var(--sl)}
+#pruefung{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 16px}
+#pruefung li::before{content:"✓ ";color:var(--gut);font-weight:700}#pruefung li.warn::before{content:"! ";color:var(--mi)}#pruefung li.nein::before{content:"✕ ";color:var(--sl)}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:30px}
+.felder{display:flex;flex-wrap:wrap;gap:12px 22px;margin-top:10px}.felder label{display:flex;gap:8px;align-items:center}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--ak)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:5px 8px;border-top:1px solid var(--ln)}th{border:0;color:var(--le);font-weight:500;font-size:15px}td:first-child,th:first-child{text-align:left}
+#leiste{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--ln);padding:10px 14px max(10px,env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#leiste button{min-height:52px;padding:8px 22px}
+dialog{background:var(--fl);color:var(--tx);border:1px solid var(--ln);border-radius:16px;max-width:480px;padding:20px}dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 8px;font-size:21px}dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+#probe{background:var(--mi);color:#1a1200;border-radius:8px;padding:2px 10px;font-weight:650;font-size:14px}
+svg text{fill:var(--le);font:13px -apple-system,system-ui,sans-serif}
+@media(max-width:800px){main{grid-template-columns:1fr}#scheibe svg{max-width:430px;margin:auto}}
+@media(max-width:480px){.karte{grid-template-columns:1fr 150px}.karte svg{width:150px}.wert{font-size:42px}#leiste button{padding:8px 14px}}
+</style>
+</head>
+<body>
+<header><h1><a href="/">Waid</a> · Polar Alignment</h1><span id="probe" hidden>Probelauf</span><a id="zurueck" href="/session" hidden>Zur Session</a><button id="nacht">Nachtsicht</button></header>
+<div id="lage" class="fl" role="status" aria-live="polite"></div>
+<main>
+  <section id="scheibe" class="fl"><svg viewBox="-175 -175 350 350" role="img" aria-label="Lage der Polachse zum Himmelspol"></svg><div id="summe"></div></section>
+  <section class="karten">
+    <article class="karte fl" id="az"></article>
+    <article class="karte fl" id="alt"></article>
+  </section>
+</main>
+<details class="fl" id="vor" open><summary>Vor dem Start</summary><ul id="pruefung"></ul>
+  <div class="felder">
+    <label>Belichtung <select id="belichtung"></select></label>
+    <label>Schwenk <select id="schwenk"></select></label>
+  </div></details>
+<details class="fl"><summary>Einstellungen</summary><div class="felder">
+  <label>Zeit zum Drehen zwischen den Bildern <select id="pause"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></label>
+  <label>Fertig unter <select id="ziel"><option value="1">1′</option><option value="2">2′</option><option value="3">3′</option><option value="5">5′</option></select></label>
+  <label><input type="checkbox" id="tauschAz"> Azimut-Knöpfe wirken umgekehrt</label>
+  <label><input type="checkbox" id="tauschAlt"> Höhenschrauben wirken umgekehrt</label></div></details>
+<details class="fl" id="verlauf" hidden open><summary>Verlauf</summary><table><thead><tr><th>Zeit</th><th>Azimut</th><th>Höhe</th><th>Gesamt</th></tr></thead><tbody></tbody></table></details>
+<div id="leiste"></div>
+<dialog id="frage"><h2>Messung starten?</h2><p id="fragetext"></p><div><button id="nein">Zurück</button><button id="ja" class="haupt">Montierung bewegen</button></div></dialog>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), Q=new URLSearchParams(location.search), PROBE=Q.has("probe");
+const D=document.documentElement.dataset, HOST=Q.get("indigo")||(D.host||location.hostname)+":"+D.port;
+const SOLVER=["Platesolver Agent","Astrometry Agent","ASTAP Agent"], MONT="Mount Agent", KAM="Imager Agent";
+const geraete={}; let ws, offen=false;
+const Z={schleife:false,wartetBis:0,fehler:0,verlauf:[],misst:false,letzteMeldung:"",gesendet:0,ergebnis:false};
+const E=Object.assign({pause:"10",ziel:"2",tauschAz:false,tauschAlt:false,nacht:false},lies());
+function lies(){try{return JSON.parse(localStorage.getItem("pa"))||{}}catch(e){return{}}}
+function merke(){try{localStorage.setItem("pa",JSON.stringify(E))}catch(e){}}
+
+/* ---------- INDIGO ---------- */
+function verbinde(){
+  ws=PROBE?new Probe():new WebSocket("ws://"+HOST);
+  ws.onopen=()=>{offen=true;ws.send(JSON.stringify({getProperties:{version:512,client:"Waid"}}));zeige()};
+  ws.onclose=()=>{offen=false;for(const k in geraete)delete geraete[k];Z.misst=false;zeige();setTimeout(verbinde,2000)};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}empfange(m)};
+}
+function empfange(m){
+  for(const k in m){const p=m[k];
+    if(/^def\w+Vector$/.test(k)||/^set\w+Vector$/.test(k)){
+      if(!SOLVER.includes(p.device)&&p.device!==MONT&&p.device!==KAM)return;
+      const g=geraete[p.device]||(geraete[p.device]={}), alt=g[p.name], neu=alt&&k[0]==="s"?alt:{items:{}}, vorher=alt?alt.state:null, vw=alt&&alt.items.STATE;
+      if(p.state)neu.state=p.state;
+      for(const i of p.items||[])neu.items[i.name]=i.value;
+      g[p.name]=neu;
+      if(p.device===solver()&&p.name==="AGENT_PLATESOLVER_PA_STATE")paNeu(neu,vw,k[0]==="s");
+      if(p.device===solver()&&p.name==="AGENT_START_PROCESS")prozess(neu,vorher);
+    }else if(k==="deleteProperty"){const g=geraete[p.device];if(g){if(p.name)delete g[p.name];else delete geraete[p.device]}}
+    else if(k==="message"&&typeof p==="string"&&SOLVER.includes(m.device))Z.letzteMeldung=p;
+  }
+  plane();
+}
+function solver(){return SOLVER.find(s=>geraete[s]&&geraete[s].AGENT_PLATESOLVER_PA_STATE)}
+function wert(g,p,i){const x=geraete[g]&&geraete[g][p];return x?x.items[i]:undefined}
+function zahl(g,p,i){const v=wert(g,p,i);return v===undefined?NaN:Number(v)}
+function sende(art,g,p,w){ws.send(JSON.stringify({[art]:{device:g,name:p,items:Object.entries(w).map(([name,value])=>({name,value}))}}))}
+function starte(was){Z.gesendet=Date.now();Z.ergebnis=false;Z.wartetBis=0;Z.letzteMeldung="";Z.misst=true;sende("newSwitchVector",solver(),"AGENT_START_PROCESS",{[was]:true});zeige()}
+
+function paNeu(p,vorher,update){
+  const st=Number(p.items.STATE);
+  /* Ein neues Ergebnis liegt vor, wenn INDIGO aus einer Messung (1–5) in „Justage läuft“ (6) wechselt.
+     Bei einem nicht gelösten Bild kommt derselbe Wechsel mit Alert, dann sind die Werte alt. */
+  if(st===6&&p.state==="Ok"&&(!update||Number(vorher)!==6)){
+    const az=Number(p.items.AZ_POLAR_ERROR)*60, alt=Number(p.items.ALT_POLAR_ERROR)*60;
+    Z.verlauf.push({t:new Date(),az,alt,ges:Math.hypot(az,alt),cw:Number(p.items.AZ_CORRECTION_CW)>0,hoch:Number(p.items.ALT_CORRECTION_UP)>0,warn:Number(p.items.ACCURACY_WARNING)>0,neu:Number(vorher)!==5});
+    Z.fehler=0;Z.ergebnis=true;
+    if(!PROBE)fetch("/session/stand",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pa:{zeit:Date.now(),fehler:Z.verlauf.at(-1).ges}})}).catch(()=>{});
+  }
+  if(st===0&&Z.verlauf.length&&!Z.misst)Z.schleife=false;
+}
+function prozess(p,vorher){
+  if(p.state==="Busy"){Z.misst=true;return}
+  if(!Z.misst||(vorher!=="Busy"&&Date.now()-Z.gesendet<1500&&p.state!=="Alert"))return;
+  Z.misst=false;
+  if(!Z.schleife)return;
+  if(!Z.ergebnis){
+    Z.fehler++;
+    if(paStand()!==6||Z.fehler>=3){Z.schleife=false;return}
+  }
+  Z.wartetBis=Date.now()+Number(E.pause)*1000;
+}
+function paStand(){const s=solver();return s?zahl(s,"AGENT_PLATESOLVER_PA_STATE","STATE"):0}
+setInterval(()=>{
+  if(Z.misst&&Z.gesendet&&Date.now()-Z.gesendet>5000&&solver()&&geraete[solver()].AGENT_START_PROCESS.state!=="Busy"){Z.misst=false;Z.schleife=false;Z.letzteMeldung=Z.letzteMeldung||"INDIGO hat die Messung nicht gestartet."}
+  if(offen&&Z.schleife&&!Z.misst&&Z.wartetBis&&Date.now()>=Z.wartetBis){if(paStand()===6)starte("RECALCULATE_PA_ERROR");else Z.schleife=false}
+  zeige()},500);
+
+/* ---------- Anzeige ---------- */
+let geplant=false;function plane(){if(!geplant){geplant=true;requestAnimationFrame(()=>{geplant=false;zeige()})}}
+function setze(el,h){if(el._h!==h){el._h=h;el.innerHTML=h}}
+function sicher(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function winkel(m){m=Math.abs(m);return m>=60?(m/60).toFixed(2).replace(".",",")+"°":m.toFixed(1).replace(".",",")+"′"}
+function farbe(m,z){m=Math.abs(m);return m<=z?"gut":m<=Math.max(10,3*z)?"mittel":"schlecht"}
+const passt=m=>Math.abs(m)<=Number(E.ziel)*.7||(Z.verlauf.length&&Z.verlauf.at(-1).ges<=Number(E.ziel));
+
+function pruefe(){
+  const l=[],s=solver(),ok=t=>l.push(["",t]),warn=t=>l.push(["warn",t]),nein=t=>l.push(["nein",t]);
+  if(!offen){nein("Keine Verbindung zu "+HOST);return l}
+  s?ok(s+" geladen"):nein("Kein Platesolver Agent geladen");
+  const wahl=(g,p)=>{const x=geraete[g]&&geraete[g][p];return x&&Object.entries(x.items).some(([k,v])=>v===true&&k!=="NONE")};
+  wahl(KAM,"FILTER_CCD_LIST")?ok("Kamera gewählt"):nein("Im Imager Agent ist keine Kamera gewählt");
+  if(!wahl(MONT,"FILTER_MOUNT_LIST")){nein("Im Mount Agent ist keine Montierung gewählt");return l}
+  ok("Montierung gewählt");
+  if(s){for(const a of [KAM,MONT])if(wert(s,"FILTER_RELATED_AGENT_LIST",a)===false)nein(a+" ist nicht mit dem Solver verknüpft")}
+  if(wert(MONT,"MOUNT_PARK","PARKED")===true)nein("Montierung ist geparkt");
+  if(wert(MONT,"MOUNT_TRACKING","OFF")===true)warn("Nachführung ist aus"); else if(wert(MONT,"MOUNT_TRACKING","ON")===true)ok("Nachführung läuft");
+  const h=zahl(MONT,"MOUNT_HORIZONTAL_COORDINATES","ALT"),a=zahl(MONT,"MOUNT_HORIZONTAL_COORDINATES","AZ"),d=zahl(MONT,"MOUNT_EQUATORIAL_COORDINATES","DEC"),sw=s?zahl(s,"AGENT_PLATESOLVER_PA_SETTINGS","HA_MOVE"):NaN;
+  if(Math.abs(d)>75)warn("Teleskop zeigt zu nah an den Pol. Ein Feld im Süden anfahren.");
+  else if(h<30)warn("Teleskop steht nur "+h.toFixed(0)+"° hoch. Besser sind 35–50°.");
+  else if(h>70)warn("Teleskop steht zu nah am Zenit. Besser sind 35–50° Höhe.");
+  else if(!isNaN(h))ok("Höhe "+h.toFixed(0)+"°");
+  if(Math.abs(d)<=75&&a>90&&a<270&&((a<180&&sw>0)||(a>180&&sw<0)))warn("Der Schwenk führt über den Meridian. Besser: Schwenk nach "+(a<180?"Osten":"Westen")+".");
+  if(s&&!sw)nein("Schwenk steht auf 0°");
+  return l;
+}
+function lage(p){
+  const v=Z.verlauf.at(-1),st=paStand(),bel=solver()?zahl(solver(),"AGENT_PLATESOLVER_EXPOSURE","EXPOSURE"):0;
+  if(!offen)return["fehler","Keine Verbindung zu INDIGO","Ich versuche es weiter: "+HOST];
+  if(Z.misst){
+    if(st===5||(v&&st===6))return["warten","Nicht anfassen: Bild wird aufgenommen","Danach siehst du die neuen Werte."];
+    const n={2:1,3:2,4:3}[st]||1;return["warten","Messung läuft: Bild "+n+" von 3","Montierung bewegt sich selbst. Nichts verstellen."]}
+  if(st===6&&v){
+    if(Z.fehler)var f="Das letzte Bild ließ sich nicht lösen. Die Werte sind vom Bild davor.";
+    if(v.ges<=Number(E.ziel))return["drehen","Fertig: "+winkel(v.ges)+" Restfehler",Z.schleife?"Schrauben vorsichtig festziehen. Das nächste Bild zeigt, ob die Ausrichtung gehalten hat.":"Schrauben vorsichtig festziehen und noch einmal nachmessen."];
+    if(Z.schleife)return["drehen","Jetzt drehen, nächstes Bild in "+Math.max(0,Math.ceil((Z.wartetBis-Date.now())/1000))+" s",f||"Lieber kleine Schritte. RA und Dec nicht bewegen."];
+    return["drehen","Jetzt drehen, dann nachmessen",f||"Die Bilder kommen erst weiter, wenn du nachmisst."]}
+  if(Z.letzteMeldung&&(Z.gesendet||v))return["fehler","Messung beendet",Z.letzteMeldung+" Bitte neu messen."];
+  return p.some(x=>x[0]==="nein")?["fehler","Noch nicht bereit","Siehe „Vor dem Start“."]:p.some(x=>x[0]==="warn")?["warten","Vor dem Messen prüfen",p.filter(x=>x[0]==="warn").map(x=>x[1].replace(/\.$/,"")).join(". ")+"."]:["","Bereit zum Messen","Die Montierung nimmt drei Bilder auf und schwenkt dazwischen."];
+}
+function skala(m){return[3,6,12,30,60,120,300].find(s=>m<=s*.92)||600}
+function scheibe(){
+  const v=Z.verlauf,l=v.at(-1),g=l?skala(Math.max(Math.abs(l.az),Math.abs(l.alt),l.ges)):30,R=140,k=R/g,name=m=>m>=60?m/60+"°":String(m).replace(".",",")+"′";
+  let s=`<g fill="none" stroke="var(--ln)" stroke-width="1.5"><circle r="${R}"/><circle r="${R/2}"/><path d="M${-R} 0H${R}M0 ${-R}V${R}"/></g><circle r="${Math.max(4,Math.min(R,Number(E.ziel)*k))}" fill="var(--gut)" fill-opacity=".25" stroke="var(--gut)"/>
+  <text x="0" y="-150" text-anchor="middle">höher</text><text x="0" y="163" text-anchor="middle">tiefer</text><text x="-146" y="-6" text-anchor="end">W</text><text x="146" y="-6">O</text><text x="${R*.72}" y="${R*.82}">${name(g)}</text><text x="${R/2*.74}" y="${R/2*.86}">${name(g/2)}</text>`;
+  if(l){
+    /* Muss die Achse nach Osten, liegt sie zu weit westlich (links). Muss sie höher, liegt sie zu tief (unten). */
+    const xy=e=>[(e.cw?-1:1)*Math.abs(e.az)*k,(e.hoch?1:-1)*Math.abs(e.alt)*k];
+    v.slice(-6,-1).filter(e=>e.ges<=g*1.05).forEach((e,i)=>{const[x,y]=xy(e);s+=`<circle cx="${x}" cy="${y}" r="5" fill="var(--le)" fill-opacity="${.2+.1*i}"/>`});
+    const[x,y]=xy(l),n=Math.hypot(x,y);if(n>30)s+=`<path d="M${x} ${y}L${x*12/n} ${y*12/n}" stroke="var(--tx)" stroke-width="2" stroke-dasharray="5 5"/>`;
+    s+=`<circle cx="${x}" cy="${y}" r="10" fill="var(--${{gut:"gut",mittel:"mi",schlecht:"sl"}[farbe(l.ges,Number(E.ziel))]})" stroke="var(--bg)" stroke-width="2"/>`;
+  }
+  setze($("#scheibe svg"),s);
+  setze($("#summe"),l?`<b class="${farbe(l.ges,Number(E.ziel))}">${winkel(l.ges)}</b> Gesamtfehler<br>Blick nach Norden, Mitte = Himmelspol`:"Punkt = deine Polachse, Mitte = Himmelspol");
+}
+/* Drehsinn: Kopf von außen gesehen. an = im Uhrzeigersinn, los = dagegen. */
+function knopf(x,y,art,t,tx,ty,anker){
+  const c=art?"var(--ak)":"var(--le)",f=art==="an"?"var(--ak)":"none";
+  return`<circle cx="${x}" cy="${y}" r="13" fill="${f}" stroke="${c}" stroke-width="3" ${art==="los"?'stroke-dasharray="4 3"':""}/><text x="${tx}" y="${ty}" text-anchor="${anker||"middle"}" style="fill:${art?"var(--tx)":"var(--le)"};font-weight:${art?650:400}">${t}</text>${art?`<text x="${tx}" y="${ty+15}" text-anchor="${anker||"middle"}">${art==="an"?"anziehen ↻":"lösen ↺"}</text>`:""}`;
+}
+function bildAz(an){ // Aufsicht: Norden oben
+  return`<svg viewBox="-22 0 234 130" role="img" aria-label="Aufsicht auf die Montierung"><text x="95" y="12" text-anchor="middle">Norden</text><circle cx="95" cy="88" r="36" fill="none" stroke="var(--ln)" stroke-width="3"/><rect x="90" y="36" width="10" height="16" fill="var(--le)"/><path d="M48 44H88M102 44H142" stroke="var(--le)" stroke-width="4"/>${knopf(35,44,an?(an==="W"?"an":"los"):"","West",30,76)}${knopf(155,44,an?(an==="O"?"an":"los"):"","Ost",160,76)}<text x="95" y="108" text-anchor="middle">von oben</text></svg>`}
+function bildAlt(an){ // Seitenansicht: Norden rechts
+  return`<svg viewBox="-22 0 234 130" role="img" aria-label="Seitenansicht der Montierung"><path d="M58 62L132 14" stroke="var(--le)" stroke-width="12" stroke-linecap="round"/><path d="M95 40V92" stroke="var(--ln)" stroke-width="16"/><circle cx="95" cy="40" r="6" fill="var(--bg)" stroke="var(--le)" stroke-width="2"/><path d="M48 84H86M104 84H142" stroke="var(--le)" stroke-width="4"/>${knopf(35,84,an?(an==="S"?"an":"los"):"","Süd, Hebel",34,113)}${knopf(155,84,an?(an==="N"?"an":"los"):"","Nord, Knopf",154,113)}</svg>`}
+function karte(el,titel,m,ja,schritte,bild,vor,achse){
+  const v=Z.verlauf.at(-1);
+  if(!v){setze(el,`<div><h2>${titel}</h2><div class="wert">–</div><div class="richtung">Noch nicht gemessen</div></div>${bild("")}`);return}
+  let hin="";
+  if(vor&&!v.neu){const a=Math.abs(m),b=Math.abs(vor[achse]),gleich=Math.sign(m)===Math.sign(vor[achse]);
+    if(!passt(m)&&gleich&&a>b+Math.max(1,b*.1))hin="Fehler ist um "+winkel(a-b)+" gewachsen. Wahrscheinlich in die falsche Richtung gedreht.";
+    else if(!passt(m)&&!gleich&&Math.abs(vor[achse])>1)hin="Etwas zu weit gedreht, jetzt ein Stück zurück.";
+    else if(b-a>=.1)hin="Seit dem letzten Bild "+winkel(b-a)+" besser."}
+  if(passt(m))setze(el,`<div><h2>${titel}</h2><div class="wert gut">${winkel(m)}</div><div class="richtung gut">Passt, nicht verstellen</div></div>${bild("")}`);
+  else setze(el,`<div><h2>${titel}</h2><div class="wert ${farbe(m,Number(E.ziel))}">${winkel(m)}</div><div class="richtung">${ja}</div><ol><li>${schritte[0]} lösen ↺</li><li>${schritte[1]} anziehen ↻</li></ol></div>${bild(schritte[2])}<div class="hinweis">${hin}</div>`);
+}
+function karten(){
+  const v=Z.verlauf.at(-1),vor=Z.verlauf.at(-2);
+  /* EQ6-R: Die Azimutknöpfe sitzen im drehenden Oberteil und drücken von Ost und West auf den festen Zapfen im Norden.
+     Ost anziehen schiebt die Nordseite nach Osten (im Uhrzeigersinn von oben). Die Höhenschrauben drücken unterhalb
+     des Drehpunkts: Süd anziehen hebt die Polachse, Nord anziehen senkt sie. */
+  const ost=v&&(v.cw!==E.tauschAz),sued=v&&(v.hoch!==E.tauschAlt);
+  karte($("#az"),"Azimut",v&&v.az,v&&(v.cw?"→ Achse nach Osten":"← Achse nach Westen"),ost?["Knopf West","Knopf Ost","O"]:["Knopf Ost","Knopf West","W"],bildAz,vor,"az");
+  karte($("#alt"),"Höhe",v&&v.alt,v&&(v.hoch?"↑ Achse höher":"↓ Achse tiefer"),sued?["Knopf Nord","Hebelschraube Süd","S"]:["Hebelschraube Süd","Knopf Nord","N"],bildAlt,vor,"alt");
+}
+function leiste(p){
+  const st=paStand(),b=[];
+  if(Z.misst&&st!==5&&!(st===6&&Z.schleife))b.push(["stopp","Messung abbrechen","stopp"]);
+  else if(Z.schleife)b.push(["halt","Anhalten",""]);
+  else{
+    if(st===6&&!Z.misst)b.push(["weiter","Weiter nachmessen","haupt"]);
+    if(!Z.misst)b.push(["start",st===6||Z.verlauf.length?"Neu messen":"Messung starten",st===6?"":"haupt",p.some(x=>x[0]==="nein")]);
+  }
+  if(PROBE&&st===6&&!Z.misst)b.push(["dreh","Probelauf: richtig drehen",""],["falsch","falsch drehen",""]);
+  setze($("#leiste"),b.map(([t,n,c,d])=>`<button data-t="${t}" class="${c}" ${d?"disabled":""}>${n}</button>`).join(""));
+}
+function wahl(id,werte,ist,form){const el=$(id);if(document.activeElement===el)return;const l=[...new Set([...werte,ist])].filter(x=>!isNaN(x)).sort((a,b)=>a-b);setze(el,l.map(w=>`<option value="${w}">${form(w)}</option>`).join(""));el.value=String(ist);el.disabled=isNaN(ist)||Z.misst||Z.schleife}
+function zeige(){
+  const p=pruefe(),[k,t,u]=lage(p),L=$("#lage");L.className="fl "+k;setze(L,`${sicher(t)}<small>${sicher(u)}</small>`);
+  const v=Z.verlauf.at(-1);if(v&&v.warn&&paStand()===6)L.querySelector("small").textContent=u+" Achtung: INDIGO stuft diese Messung als ungenau ein.";
+  L._h=v&&v.warn?null:L._h;
+  scheibe();karten();leiste(p);
+  setze($("#pruefung"),p.map(([c,x])=>`<li class="${c}">${sicher(x)}</li>`).join(""));
+  const s=solver();
+  wahl("#belichtung",[1,2,3,5,8,10],s?zahl(s,"AGENT_PLATESOLVER_EXPOSURE","EXPOSURE"):NaN,w=>String(w).replace(".",",")+" s");
+  wahl("#schwenk",[-25,-20,-15,15,20,25],s?zahl(s,"AGENT_PLATESOLVER_PA_SETTINGS","HA_MOVE"):NaN,w=>Math.abs(w)+"° nach "+(w<0?"Osten":"Westen"));
+  $("#verlauf").hidden=!Z.verlauf.length;
+  setze($("#verlauf tbody"),Z.verlauf.slice(-12).reverse().map(e=>`<tr><td>${e.t.toLocaleTimeString("de-DE")}${e.neu?" (neu)":""}</td><td>${winkel(e.az)} ${e.cw?"→ O":"← W"}</td><td>${winkel(e.alt)} ${e.hoch?"↑":"↓"}</td><td>${winkel(e.ges)}</td></tr>`).join(""));
+}
+/* ---------- Bedienung ---------- */
+$("#leiste").onclick=e=>{const t=e.target.dataset.t;if(!t)return;
+  if(t==="start"){const g=Math.abs(zahl(solver(),"AGENT_PLATESOLVER_PA_SETTINGS","HA_MOVE")),o=zahl(solver(),"AGENT_PLATESOLVER_PA_SETTINGS","HA_MOVE")<0;
+    $("#fragetext").textContent=`Die Montierung schwenkt selbst zweimal um ${g}° nach ${o?"Osten":"Westen"}, zusammen ${2*g}°. Sind Weg und Kabel frei?`+pruefe().filter(x=>x[0]==="warn").map(x=>" Achtung: "+x[1].replace(/\.$/,"")+".").join("");$("#frage").showModal()}
+  if(t==="weiter"){Z.schleife=true;Z.fehler=0;starte("RECALCULATE_PA_ERROR")}
+  if(t==="halt"){Z.schleife=false;Z.wartetBis=0;zeige()}
+  if(t==="stopp"){Z.schleife=false;sende("newSwitchVector",solver(),"AGENT_ABORT_PROCESS",{ABORT:true});Z.letzteMeldung="Abgebrochen."}
+  if(t==="dreh")ws.dreh(.65);if(t==="falsch")ws.dreh(-.4)};
+$("#nein").onclick=()=>$("#frage").close();
+$("#ja").onclick=()=>{$("#frage").close();Z.schleife=true;Z.fehler=0;$("#vor").open=false;starte("CALCULATE_PA_ERROR")};
+$("#belichtung").onchange=e=>{sende("newNumberVector",solver(),"AGENT_PLATESOLVER_EXPOSURE",{EXPOSURE:Number(e.target.value)});e.target.blur()};
+$("#schwenk").onchange=e=>{sende("newNumberVector",solver(),"AGENT_PLATESOLVER_PA_SETTINGS",{HA_MOVE:Number(e.target.value)});e.target.blur()};
+for(const i of["pause","ziel"]){$("#"+i).value=E[i];$("#"+i).onchange=e=>{E[i]=e.target.value;merke();zeige()}}
+for(const i of["tauschAz","tauschAlt"]){$("#"+i).checked=E[i];$("#"+i).onchange=e=>{E[i]=e.target.checked;merke();zeige()}}
+const nacht=()=>document.body.classList.toggle("nacht",E.nacht);nacht();$("#nacht").onclick=()=>{E.nacht=!E.nacht;merke();nacht()};
+$("#probe").hidden=!PROBE;$("#zurueck").hidden=!Q.has("session");$("#zurueck").onclick=()=>{const v=Z.verlauf.at(-1);if(PROBE)$("#zurueck").href="/session?probe"+(v?"&pa="+v.ges:"")};
+
+/* ---------- Probelauf: spielt den Solver nach, nichts geht an INDIGO ---------- */
+class Probe{
+  constructor(){this.az=.62;this.alt=-.41;this.st=0;this.b=1;this.ha=20;this.tempo=Number(Q.get("tempo"))||1;this.nr=0;setTimeout(()=>this.onopen(),50)}
+  raus(k,d,n,s,i){this.onmessage({data:JSON.stringify({[k]:{device:d,name:n,state:s,items:Object.entries(i).map(([name,value])=>({name,value}))}})})}
+  pa(k,s){const e=this.st===6||this.st===5;this.raus(k,SOLVER[0],"AGENT_PLATESOLVER_PA_STATE",s,Object.assign({STATE:this.st},e?this.w:{AZ_POLAR_ERROR:0,ALT_POLAR_ERROR:0,POLAR_ERROR:0,AZ_CORRECTION_CW:0,ALT_CORRECTION_UP:0,ACCURACY_WARNING:0}))}
+  proz(s,w){this.raus("setSwitchVector",SOLVER[0],"AGENT_START_PROCESS",s,{CALCULATE_PA_ERROR:w===1,RECALCULATE_PA_ERROR:w===2})}
+  rechne(){this.w={AZ_POLAR_ERROR:this.az,ALT_POLAR_ERROR:this.alt,POLAR_ERROR:Math.hypot(this.az,this.alt),AZ_CORRECTION_CW:+(this.az>0),ALT_CORRECTION_UP:+(this.alt>0),ACCURACY_WARNING:0}}
+  dreh(f){this.az*=1-f;this.alt*=1-f*.9;Z.letzteMeldung=""}
+  warte(ms){return new Promise(r=>setTimeout(r,ms/this.tempo))}
+  async send(t){const m=JSON.parse(t),k=Object.keys(m)[0],p=m[k],w=k==="getProperties"?{}:Object.fromEntries(p.items.map(i=>[i.name,i.value])),S=SOLVER[0];
+    if(k==="getProperties"){
+      this.pa("defNumberVector","Ok");this.raus("defSwitchVector",S,"AGENT_START_PROCESS","Ok",{CALCULATE_PA_ERROR:false,RECALCULATE_PA_ERROR:false});
+      this.raus("defNumberVector",S,"AGENT_PLATESOLVER_EXPOSURE","Ok",{EXPOSURE:2});this.raus("defNumberVector",S,"AGENT_PLATESOLVER_PA_SETTINGS","Ok",{HA_MOVE:20});
+      this.raus("defSwitchVector",S,"FILTER_RELATED_AGENT_LIST","Ok",{"Imager Agent":true,"Mount Agent":true});
+      this.raus("defSwitchVector",KAM,"FILTER_CCD_LIST","Ok",{NONE:false,Kamera:true});this.raus("defSwitchVector",MONT,"FILTER_MOUNT_LIST","Ok",{NONE:false,Montierung:true});
+      this.raus("defSwitchVector",MONT,"MOUNT_PARK","Ok",{PARKED:false,UNPARKED:true});this.raus("defSwitchVector",MONT,"MOUNT_TRACKING","Ok",{ON:true,OFF:false});
+      this.raus("defNumberVector",MONT,"MOUNT_HORIZONTAL_COORDINATES","Ok",{ALT:42,AZ:190});this.raus("defNumberVector",MONT,"MOUNT_EQUATORIAL_COORDINATES","Ok",{RA:3,DEC:5});return}
+    if(k==="newNumberVector"){this.raus("setNumberVector",p.device,p.name,"Ok",w);return}
+    if(w.ABORT){this.nr++;this.st=0;this.pa("setNumberVector","Alert");this.proz("Alert",0);return}
+    const nr=++this.nr,weg=()=>nr!==this.nr;
+    if(w.CALCULATE_PA_ERROR){this.proz("Busy",1);for(this.st of[2,3,4]){this.pa("setNumberVector","Busy");await this.warte(2000);if(weg())return}
+      this.rechne();this.st=6;this.pa("setNumberVector","Ok");this.proz("Ok",0)}
+    if(w.RECALCULATE_PA_ERROR){this.proz("Busy",2);this.st=5;this.pa("setNumberVector","Busy");await this.warte(2500);if(weg())return;
+      if(this.scheitern){this.scheitern--;this.st=6;this.pa("setNumberVector","Alert");this.proz("Alert",0);return}
+      this.rechne();this.st=6;this.pa("setNumberVector","Ok");this.proz("Ok",0)}}
+}
+zeige();verbinde();
+</script>
+</body>
+</html>

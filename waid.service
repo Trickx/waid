@@ -1,0 +1,17 @@
+[Unit]
+Description=Waid, Webseiten fuer INDIGO
+After=network-online.target indigo-server.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/waid/server.py
+DynamicUser=yes
+StateDirectory=waid
+Restart=on-failure
+RestartSec=5
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
