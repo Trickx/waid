@@ -4,9 +4,12 @@ Waid ergänzt einen INDIGO-Server um einfache Webseiten für die Nacht am Telesk
 Es läuft direkt auf dem Astro-Rechner und braucht auf iPad, Mac oder Handy nur einen Browser.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
+- **Fokus:** zeigt die Autofokus-Kurve und prüft den Fokus mit einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash
 - **Polar Alignment:** zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube wohin zu drehen ist
 - **Telescopius:** übernimmt Koordinaten und Rotationswinkel eines Ziels, ohne das Teleskop zu bewegen
 - **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
+- **Überwachung:** misst Schärfe und Sternzahl jedes Bildes und meldet Störungen auf Wunsch über Pushover
+- **Speicherziel:** SD-Karte, USB-Stick oder intern, mit sicherem Auswerfen
 
 ![Aufnahme mit letztem Bild, Guiding, Montierung, Anlage und Histogramm](docs/bilder/aufnahme.png)
 
@@ -14,7 +17,7 @@ Es läuft direkt auf dem Astro-Rechner und braucht auf iPad, Mac oder Handy nur 
 |---|---|
 | **Planung** mit Nachtverlauf, Höhe des Ziels und Mond<br>![Planung](docs/bilder/planung.png) | **Autofokus** mit Stern, Fokuskurve und Bild je Position<br>![Autofokus](docs/bilder/autofokus.png) |
 | **Kamerawinkel** mit geplantem Ausschnitt über dem Bild<br>![Ziel und Kamerawinkel](docs/bilder/winkel.png) | **Polar Alignment** mit Fehler und Drehrichtung je Schraube<br>![Polar Alignment](docs/bilder/polar-alignment.png) |
-| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | |
+| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | **Fokus mit Maske** mit Fehler, Schritten bis zum Fokus und Backlash<br>![Fokus mit Maske](docs/bilder/maske.png) |
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
 
