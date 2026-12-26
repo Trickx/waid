@@ -9,7 +9,11 @@ const KURZ=.05, LANG=30;                       // Grenzen für die Flat-Belichtu
 let art=ARTEN[location.hash.slice(1).toUpperCase()]?location.hash.slice(1).toUpperCase():"FLAT";
 let schmutzig=false, arbeitet=false, abbruch=false, proben=[];
 const bereit=()=>{};
-const flatzeit=()=>S.flat&&frisch(S.flat.um)?S.flat.zeit:null;
+/* Jeder Filter hat seine eigene Flat-Belichtung. Ohne Filterrad ist der Name leer. */
+const gemessen=()=>(S.flats||{})[filterJetzt()];
+const flatzeit=()=>gemessen()&&frisch(gemessen().um)?gemessen().zeit:null;
+/* Unter diesem Namen steht, wie viele Bilder fertig sind. */
+const fach=(a=art)=>(a==="FLAT"||a==="DARKFLAT")&&filterJetzt()?a+"/"+filterJetzt():a;
 /* Flatdarks folgen der Flat-Belichtung. Eine eigene Zeit gilt nur, bis die Flats neu gemessen werden. */
 const W=(a=art)=>{const w={anzahl:ARTEN[a].anzahl,ziel:40,zeit:a==="DARKFLAT"?flatzeit():P().zeit||120,...(S.kalwahl||{})[a]};
   if(a==="DARKFLAT"&&(w.zu??null)!==flatzeit())w.zeit=flatzeit();
@@ -17,7 +21,7 @@ const W=(a=art)=>{const w={anzahl:ARTEN[a].anzahl,ziel:40,zeit:a==="DARKFLAT"?fl
 const sek=x=>x<.001?"unter 1 ms":komma(x,x>=10?0:x>=1?1:3)+" s", proz=x=>komma(x*100,0)+" %";
 const kurz=()=>Math.max((grenze[KAM+"/CCD_EXPOSURE"]||{}).EXPOSURE||0,0);
 /* Die gemessene Belichtung gilt nur für denselben Gain. */
-const flat=()=>S.flat&&frisch(S.flat.um)&&gleich(S.flat.gain??-1,wert(KAM,"CCD_GAIN","GAIN")??-1)&&S.flat.ziel===W("FLAT").ziel?S.flat:null;
+const flat=()=>{const g=gemessen();return g&&frisch(g.um)&&gleich(g.gain??-1,wert(KAM,"CCD_GAIN","GAIN")??-1)&&g.ziel===W("FLAT").ziel?g:null};
 const belichtung=(a=art)=>a==="BIAS"?kurz():a!=="FLAT"?W(a).zeit??NaN:flat()?flat().zeit:NaN;
 /* Objektname für die Dateien: Flats gehören zum Ziel, Darks und Biases nicht. */
 const objekt=()=>art==="FLAT"&&P().name?datei(P().name):ARTEN[art].n;
@@ -31,7 +35,7 @@ function geaendert(){}
 async function beginne(mehr){
   const b=eig(KAM,"AGENT_IMAGER_BATCH");if(!b)throw Error("Der Imager Agent ist nicht bereit.");
   const vor=S.kal||{COUNT:b.items.COUNT,EXPOSURE:b.items.EXPOSURE,OBJECT:wert(KAM,"CCD_LOCAL_MODE","OBJECT")};
-  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,OBJECT:vor.OBJECT,art,um:Date.now(),...mehr}});
+  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,OBJECT:vor.OBJECT,art,fach:fach(),um:Date.now(),...mehr}});
   await schalte(KAM,"CCD_FRAME_TYPE",art)}
 async function beende(){
   const k=S.kal;if(!k)return;
@@ -47,7 +51,7 @@ async function raeumeAuf(){
   raeumt=true;
   try{
     if(!k.messung){
-      if(x.state==="Ok"&&zahl(KAM,"AGENT_IMAGER_STATS","FRAME")>=k.anzahl)await speichere({bilder:{...S.bilder,[k.art]:{anzahl:k.anzahl,zeit:k.zeit,um:Date.now(),temp:zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")}}});
+      if(x.state==="Ok"&&zahl(KAM,"AGENT_IMAGER_STATS","FRAME")>=k.anzahl)await speichere({bilder:{...S.bilder,[k.fach||k.art]:{anzahl:k.anzahl,zeit:k.zeit,um:Date.now(),temp:zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")}}});
       else fehler=`Die Serie ${ARTEN[k.art].n} ist nicht vollständig. `+(log[0]?log[0].t:"");
     }
     await beende();
@@ -67,13 +71,13 @@ async function einzelbild(t){
   return d}
 async function messe(){
   if(belegt())throw Error("Die Kamera ist gerade beschäftigt.");
-  const ziel=W().ziel/100;let t=S.flat?S.flat.zeit:1;
+  const ziel=W().ziel/100;const fi=filterJetzt();let t=gemessen()?gemessen().zeit:1;
   arbeitet=true;abbruch=false;proben=[];
   try{
     await beginne({messung:true});
     for(let i=0;i<10;i++){
       const h=await einzelbild(t);proben.push({t,hell:h.hell,dunkel:h.dunkel});plane();
-      if(Math.abs(h.hell/ziel-1)<=.1){await speichere({flat:{zeit:t,ziel:W().ziel,hell:h.hell,dunkel:h.dunkel,gain:wert(KAM,"CCD_GAIN","GAIN"),um:Date.now()}});return}
+      if(Math.abs(h.hell/ziel-1)<=.1){if(filterJetzt()!==fi)throw Error("Der Filter wurde während der Messung gewechselt. Bitte neu messen.");await speichere({flats:{...S.flats,[fi]:{zeit:t,ziel:W().ziel,hell:h.hell,dunkel:h.dunkel,gain:wert(KAM,"CCD_GAIN","GAIN"),um:Date.now()}}});return}
       // Ein ausgebranntes Bild verrät nicht, wie viel zu hell es ist.
       const neu=h.hell>.9?t/5:t*Math.min(8,Math.max(1/8,ziel/Math.max(h.hell,.001)));
       if(neu<KURZ&&t<=KURZ)throw Error("Das Licht ist zu hell. Bitte dimmen oder ein weißes Tuch auflegen, dann neu messen.");
@@ -97,14 +101,15 @@ function pruefe(){
   const c=liste(),p=P(),w=W();
   if(!G[KAM]){c.nein("Imager Agent ist nicht geladen","In A1 auf dem Server unter Drivers einschalten.");return c.l}
   if(art==="FLAT"){const f=flat();
-    if(!f)c.offen("Belichtung noch nicht gemessen",S.flat?"Gain oder Helligkeit wurden seitdem geändert, oder die Messung ist zu alt.":"");
+    if(!f)c.offen("Belichtung noch nicht gemessen"+(filterJetzt()?" für „"+filterJetzt()+"“":""),gemessen()?"Gain oder Helligkeit wurden seitdem geändert, oder die Messung ist zu alt.":"");
     else if(f.zeit<.2)c.warn("Belichtung nur "+sek(f.zeit),"Manche Flatpanels geben dann Streifen. Besser dunkler stellen und neu messen.");
-    else c.ok(`Belichtung ${sek(f.zeit)}, hellster Farbkanal bei ${proz(f.hell)}`)}
+    else c.ok(`Belichtung ${sek(f.zeit)}, hellster Farbkanal bei ${proz(f.hell)}`,f.zeit<1?"Bei LED-Licht besser so weit dimmen, dass über 1 s nötig ist.":"");
+    if(f&&f.dunkel<.1)c.warn("Dunkelster Farbkanal nur bei "+proz(f.dunkel),"Diese Farbe rauscht in den Flats stärker. Weißeres Licht nehmen oder mehr Flats aufnehmen.")}
   if(art==="DARKFLAT"){const f=flatzeit(),g=wert(KAM,"CCD_GAIN","GAIN");
     if(w.zeit==null)c.offen("Belichtung der Flats ist nicht bekannt","Erst die Flats machen oder die Belichtung selbst eintragen.");
     else if(f==null)c.warn("Belichtung "+sek(w.zeit),"Heute wurden keine Flats gemessen. Bitte selbst vergleichen.");
     else gleich(w.zeit,f)?c.ok("Belichtung wie bei den Flats: "+sek(f)):c.warn(`Belichtung ${sek(w.zeit)}, bei den Flats waren es ${sek(f)}`,"Flatdarks brauchen dieselbe Zeit wie die Flats.");
-    if(f!=null&&g!==undefined&&S.flat.gain!==undefined&&!gleich(g,S.flat.gain))c.nein(`Gain steht auf ${g}, bei den Flats waren es ${S.flat.gain}`,"",setzeZahl(KAM,"CCD_GAIN",{GAIN:S.flat.gain}),"Setzen")}
+    if(f!=null&&g!==undefined&&gemessen().gain!==undefined&&!gleich(g,gemessen().gain))c.nein(`Gain steht auf ${g}, bei den Flats waren es ${gemessen().gain}`,"",setzeZahl(KAM,"CCD_GAIN",{GAIN:gemessen().gain}),"Setzen")}
   if(art==="DARK"&&p.zeit)gleich(w.zeit,p.zeit)?c.ok("Belichtung wie bei den Lights: "+sek(w.zeit)):c.warn(`Belichtung ${sek(w.zeit)}, im Plan stehen ${sek(p.zeit)}`,"Darks brauchen dieselbe Zeit wie die Lights.");
   if(art==="DARK"&&!p.zeit)c.warn("Keine Session geplant","Die Belichtung lässt sich deshalb nicht vergleichen.");
   pruefKamera(c,{...p,anzahl:w.anzahl},art);
@@ -118,32 +123,39 @@ function live(){
   if(arbeitet&&art==="FLAT"||proben.length&&art==="FLAT")h+=`<div class="werte">${proben.slice(-6).map(x=>zeile(proz(x.hell),"bei "+sek(x.t),Math.abs(x.hell*100/W().ziel-1)<=.1?"gut":x.hell>.9?"schlecht":"mittel")).join("")}${S.kal&&S.kal.messung?zeile("…","Testbild läuft"):""}</div>`;
   if(busy(KAM)==="EXPOSURE"){
     const f=st("FRAME"),a=st("FRAMES"),b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE"),typ=ARTEN[gewaehlt(KAM,"CCD_FRAME_TYPE")];
-    h+=`<progress max="${a||1}" value="${Math.max(0,f-1)}"></progress><div class="werte">${zeile(f+" / "+a,typ?typ.n:"Aufnahme")}${zeile(b>=5?uhr(Date.now()+(Math.max(0,a-f)*b+(st("EXPOSURE")||0))*1e3):sek(b),b>=5?"frühestens fertig":"Belichtung")}${eig(KAM,"CCD_TEMPERATURE")?zeile(komma(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"))+" °C","Sensor"):""}</div>`}
-  const e=(S.bilder||{})[art];
+    if(gewaehlt(KAM,"CCD_FRAME_TYPE")==="DARK"&&b>0){ // nur Darks dauern lange genug für einen eigenen Balken je Bild
+      const ph=st("PHASE"),rest=ph===3?Math.min(b,Math.max(0,st("EXPOSURE")||0)):0;
+      h+=`<label class="balken"><span>Dieses Dark</span><span>${rest>0?"noch "+Math.ceil(rest)+" s":"wird gespeichert"}</span><progress max="${b}" value="${b-rest}"></progress></label><label class="balken"><span>Alle Darks</span><progress max="${a||1}" value="${Math.max(0,f-1)}"></progress></label>`}
+    else h+=`<progress max="${a||1}" value="${Math.max(0,f-1)}"></progress>`;
+    h+=`<div class="werte">${zeile(f+" / "+a,typ?typ.n:"Aufnahme")}${zeile(b>=5?uhr(Date.now()+(Math.max(0,a-f)*b+(st("EXPOSURE")||0))*1e3):sek(b),b>=5?"frühestens fertig":"Belichtung")}${eig(KAM,"CCD_TEMPERATURE")?zeile(komma(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"))+" °C","Sensor"):""}</div>`}
+  const e=(S.bilder||{})[fach()];
   if(e&&frisch(e.um)&&!belegt())h+=`<div class="werte">${zeile(e.anzahl+" "+ARTEN[art].n,`fertig um ${uhr(e.um)}, je ${sek(e.zeit)}`+(e.temp==null||isNaN(e.temp)?"":`, ${komma(e.temp)} °C`),"gut")}</div>`;
   return h}
 function aktionen(){
   const k=(t,n,c="",aus=false)=>`<button data-t="${t}" class="${c}" ${aus?"disabled":""}>${n}</button>`;
-  if(arbeitet||belegt())return sequenz()?"":k("ab",S.kal&&S.kal.messung?"Messung abbrechen":"Aufnahme abbrechen","stopp");
+  if(arbeitet||belegt())return sequenz()?"":S.kal&&S.kal.messung?k("ab","Messung abbrechen","stopp"):halteknopf("ab");
   const n=k("auf",`${W().anzahl} ${ARTEN[art].n} aufnehmen`,art!=="FLAT"||flat()?"haupt":"",isNaN(belichtung())||!gewaehlt(KAM,"FILTER_CCD_LIST"));
   return art==="FLAT"?k("messen",flat()?"Neu messen":"Helligkeit messen",flat()?"":"haupt",!gewaehlt(KAM,"FILTER_CCD_LIST"))+n:n}
 const T={
   messen:()=>messe(),
   auf:()=>{const o=pruefe().filter(x=>x.s==="nein"||x.s==="offen").map(x=>x.t),w=W(),z=belichtung();
-    frage(`${w.anzahl} ${ARTEN[art].n} aufnehmen?`,(o.length?"Noch offen:\n"+o.join("\n")+"\n\n":"")+`Je ${sek(z)}, zusammen mindestens ${dauer(w.anzahl*z)}.\n`+ARTEN[art].frage,o.length?"Trotzdem starten":"Starten",nimmAuf)},
+    frage(`${w.anzahl} ${ARTEN[art].n} aufnehmen?`,(art==="FLAT"&&filterJetzt()?`Filter „${filterJetzt()}“.\n`:"")+(o.length?"Noch offen:\n"+o.join("\n")+"\n\n":"")+`Je ${sek(z)}, zusammen mindestens ${dauer(w.anzahl*z)}.\n`+ARTEN[art].frage,o.length?"Trotzdem starten":"Starten",nimmAuf)},
   ab:()=>{abbruch=true;return belegt()?schalte(KAM,"AGENT_ABORT_PROCESS","ABORT"):undefined}};
 
 function formular(){
   const f=$("#wahl"),w=W();
   f.querySelectorAll("[data-nur]").forEach(e=>{e.hidden=!e.dataset.nur.split(" ").includes(art)});
+  const l=filterListe().map(([,n])=>n),jetzt=filterJetzt(),s=f.elements.filter;s.disabled=arbeitet||belegt();
+  setze(s,[...(l.includes(jetzt)?l:[jetzt,...l]).map(n=>[n,n||(l.length?"keiner":ohneRad())]),...radWahl()].map(([v,n])=>`<option value="${sicher(v)}">${sicher(n)}</option>`).join(""));if(document.activeElement!==s)s.value=jetzt;
   for(const n of["anzahl","zeit","ziel"]){const e=f.elements[n];e.disabled=arbeitet||belegt();if(document.activeElement!==e)e.value=String(w[n]??"").replace(".",",")}}
 $("#wahl").onsubmit=e=>{e.preventDefault();document.activeElement.blur()};
-$("#wahl").onchange=e=>{const n=e.target.name,v=Number(e.target.value.trim().replace(",",".")),gut=n==="anzahl"?Number.isInteger(v)&&v>=1&&v<=999:v>0&&v<=3600;
+$("#wahl").onchange=e=>{if(e.target.name==="filter"){const v=e.target.value;e.target.blur();proben=[];if(v.startsWith(RAD))tu(()=>nimmRad(v.slice(RAD.length)));else if(v&&v!==filterJetzt())art==="FLAT"?frageFilter(v):tu(()=>stelleFilter(v));return plane()}
+  const n=e.target.name,v=Number(e.target.value.trim().replace(",",".")),gut=n==="anzahl"?Number.isInteger(v)&&v>=1&&v<=999:v>0&&v<=3600;
   e.target.blur();
   if(gut){fehler="";speichere({kalwahl:{...S.kalwahl,[art]:{...(S.kalwahl||{})[art],[n]:v,...(art==="DARKFLAT"&&n==="zeit"?{zu:flatzeit()}:{})}}})}else zeigeFehler(Error("Bitte prüfen: "+(n==="anzahl"?"Anzahl von 1 bis 999":"Belichtung von 0 bis 3600 Sekunden")))};
 function zeige(){
   const da=offen&&standDa&&Date.now()-geladen>1200,l=da?pruefe():[];
-  setze($("nav"),Object.entries(ARTEN).map(([a,x])=>{const e=(S.bilder||{})[a],g=e&&frisch(e.um);return`<button data-a="${a}" ${a===art?'aria-current="step"':""}><span class="z ${g?"ok":""}">${g?"✓":"○"}</span><span>${x.n}<small>${g?e.anzahl+" fertig":"offen"}</small></span></button>`}).join(""));
+  setze($("nav"),Object.entries(ARTEN).map(([a,x])=>{const e=(S.bilder||{})[fach(a)],g=e&&frisch(e.um);return`<button data-a="${a}" ${a===art?'aria-current="step"':""}><span class="z ${g?"ok":""}">${g?"✓":"○"}</span><span>${x.n}<small>${g?e.anzahl+" fertig":"offen"}</small></span></button>`}).join(""));
   const al=[...(offen?[]:["Keine Verbindung zu INDIGO ("+HOST+"). Ich versuche es weiter."]),...(sequenz()?["Gerade läuft eine Sequenz."]:[]),...(fehler?[fehler]:[])];
   $("#alarm").hidden=!al.length;setze($("#alarm"),al.map(sicher).join("<br>"));
   $("#titel").textContent=ARTEN[art].n;$("#text").textContent=ARTEN[art].t;formular();

@@ -8,7 +8,11 @@ ExecStart=/usr/bin/python3 -I /usr/local/lib/waid/server.py
 DynamicUser=yes
 StateDirectory=waid
 Restart=on-failure
-RestartSec=5
+RestartSec=2
+# Mit 75 beendet sich Waid, wenn es neu starten soll
+RestartForceExitStatus=75
+SuccessExitStatus=75
+Environment=WAID_DIENST=1
 ProtectHome=yes
 ProtectSystem=strict
 NoNewPrivileges=yes

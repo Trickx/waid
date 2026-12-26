@@ -5,37 +5,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo-180.png">
+<script src="/nacht.js"></script>
 <title>Session</title>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/rahmen.css">
+<link rel="stylesheet" href="/tablet.css">
 </head>
 <body>
-<header><h1><a href="/">Waid</a> · Session</h1><span id="probe" hidden>Probelauf</span><button id="neu">Neue Session</button><button id="nacht">Nachtsicht</button></header>
-<div id="alarm" class="fl" role="alert" hidden></div>
-<main><nav aria-label="Schritte"></nav>
-<section class="fl"><h2 id="titel"></h2><p id="text"></p>
+<h1 class="unsichtbar">Waid Session</h1><span id="probe" hidden>Probelauf</span>
+<div id="kopf"><div id="menue"><button id="neu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 11-2.5-5.8M20 3v5h-5"/></svg>Neue Session</button></div><script src="/menue.js"></script>
+<div id="ebenen"><button id="ebenenknopf" type="button" title="Ebenen" aria-label="Ebenen" aria-expanded="false" aria-controls="ebenenliste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5zM3 14.5l9 5 9-5"/></svg></button><div id="ebenenliste" role="group" aria-label="Ebenen" hidden><div id="tafeln"></div><button id="nacht" type="button"></button></div></div>
+<section id="status" class="tafel" aria-label="Status"><nav id="felder" aria-label="Schritte"></nav><div id="fortschritt"><progress id="serie"></progress><i id="einzel" aria-hidden="true"></i></div><div id="hauptplatz"></div></section></div>
+<main><section><div id="alarm" class="tafel" role="alert" hidden></div><div id="links" class="tafel"><h2 id="titel"></h2><p id="text"></p>
   <form id="plan" autocomplete="off">
-    <label class="breit">Zielname<input name="name" maxlength="80"></label>
+    <label class="ziel">Zielname<input name="name" maxlength="80"></label>
+    <label title="Leer: sobald es dunkel ist und das Ziel über 30° steht">Startzeit<input name="start" type="time"></label>
+    <label>Kamerawinkel in °<input name="pa" inputmode="decimal" placeholder="beliebig"></label>
     <label>RA (J2000)<input name="ra" placeholder="00 42 44"></label>
     <label>Dec (J2000)<input name="dec" placeholder="+41 16 08"></label>
-    <label>Kamerawinkel in Grad<input name="pa" inputmode="decimal" placeholder="beliebig"></label>
     <label>Anzahl Lights<input name="anzahl" inputmode="numeric"></label>
-    <label>Belichtung in Sekunden<input name="zeit" inputmode="decimal"></label>
-    <label>Dithern<select name="dither"><option value="0">aus</option><option value="1">nach jedem Bild</option><option value="2">nach jedem 2. Bild</option><option value="3">nach jedem 3. Bild</option><option value="5">nach jedem 5. Bild</option></select></label>
-    <label>Sensortemperatur in °C<input name="temp" placeholder="ohne Kühlung"></label>
+    <label>Belichtung in s<input name="zeit" inputmode="decimal"></label>
+    <label>Dithern<select name="dither"><option value="0">aus</option><option value="1">jedes Bild</option><option value="2">jedes 2. Bild</option><option value="3">jedes 3. Bild</option><option value="5">jedes 5. Bild</option></select></label>
+    <label>Sensor in °C<input name="temp" placeholder="ohne Kühlung"></label>
     <label>Gain<input name="gain" inputmode="numeric"></label>
     <label>Offset<input name="offset" inputmode="numeric"></label>
+    <label>Filter<select name="filter"></select></label>
     <label>Konfiguration<select name="konfig"></select></label>
-    <label>Aufnahme über<select name="weg"></select></label>
-    <div class="breit reihe" style="margin:0"><button class="haupt">Speichern und in INDIGO einstellen</button><span id="formfehler" class="z nein" style="font-size:16px" role="alert"></span></div>
+    <label class="weg">Aufnahme über<select name="weg"></select></label>
   </form>
+  <figure id="ablauf" hidden><div class="kopf"><h3>Nachtverlauf</h3><span id="ablaufwerte"></span></div><p id="ablaufleer"></p><div id="ablaufbalken"></div><div id="ablaufzeit"></div><figcaption id="ablauftext"></figcaption></figure>
   <div id="live"></div>
-  <h3 id="ptitel">Prüfung</h3><ul id="punkte" class="liste"></ul>
-  <div id="aktionen" class="reihe"></div>
-  <div id="logbox" hidden><h3>Meldungen von INDIGO</h3><ul id="log"></ul></div>
+  <div id="polar" hidden><div id="palage" role="status" aria-live="polite"></div>
+    <figure><svg id="pascheibe" viewBox="-175 -175 350 350" role="img" aria-label="Lage der Polachse zum Himmelspol"></svg><figcaption id="pasumme"></figcaption></figure>
+    <article id="paaz"></article><article id="paalt"></article></div>
+  <figure id="winkelfeld" hidden><div id="winkelbild" class="rot"><svg id="winkelkarte" role="img" aria-label="Gemessenes Bild mit dem geplanten Bildausschnitt"></svg><span id="winkelleer"></span></div><figcaption id="winkeltext"></figcaption></figure>
+  <div id="aufnahme" hidden>
+    <figure id="bild"><div id="hintergrund" class="rot"><img id="foto" alt="Letztes Bild, automatisch gestreckt" hidden><svg id="marken" preserveAspectRatio="xMidYMid meet" aria-hidden="true" hidden></svg></div><button id="zoomwert" title="Ganzes Bild zeigen" aria-label="Ganzes Bild zeigen" hidden></button><div id="histofeld" class="tafel"><div class="kopf"><h3>Histogramm</h3><span id="histotext"></span></div>
+      <div id="histobild"><div><div id="histobox" class="rot"><img id="histo" alt="Histogramm des letzten Bildes, Anzahl der Pixel logarithmisch" hidden><span id="histoleer"></span></div><div id="histoachse" title="Helligkeit im Rohbild, 100 % ist ausgebrannt"><span>0</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div></div><table id="bildwerte" title="Zählwerte der Kamera. Min und Max über alle Pixel, INDIGO A1 kann davon abweichen"></table></div></div></figure>
+    <div id="sternfeld" class="tafel"><div id="sternbild" class="rot"><img id="stern" alt="Ausgewerteter Stern, vergrößert" hidden><span id="sternleer"></span><svg id="profil" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Helligkeit quer durch den Stern"></svg></div>
+      <div class="kopf"><h3 id="sterntitel">Stern</h3><label><span class="lang">Belichtung</span><select id="afzeit" aria-label="Belichtung für den Autofokus"><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label></div><div id="afwerte" class="werte"></div></div>
+    <div id="reihe" class="tafel" role="group" aria-label="Stern je Fokusposition"></div>
+    <div id="afkurve" class="tafel"><svg id="fokuskurve" role="img" aria-label="Messwert je Fokusposition"></svg></div>
+    <div id="guide" class="tafel"><div class="kopf"><h3>Guiding</h3><label>Mittel über <select id="fenster"><option value="30">30 s</option><option value="60">60 s</option><option value="300">5 min</option></select></label></div>
+      <div id="gwerte" class="werte"></div><svg id="kurve" role="img" aria-label="Verlauf der Abweichung in RA und Dec"></svg><p id="kurvetext"></p></div>
+    <figure id="montierung" class="tafel"><div id="mount" class="rot"></div><div id="meridian" class="werte"></div><p id="mounttext"></p></figure>
+    <div id="fokuspad" class="tasten tafel" role="group" aria-label="Fokussierer bewegen"><b id="fokuspos"></b><button data-fokus="MOVE_INWARD" style="grid-area:w" aria-label="Fokussierer hinein"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l14-8v16z"/></svg>Rein</button><button data-fokus="MOVE_OUTWARD" style="grid-area:o" aria-label="Fokussierer heraus">Raus<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12L5 4v16z"/></svg></button><button id="fokusstopp" style="grid-area:s">Stopp</button><label><span aria-hidden="true">🐢</span><input type="range" id="fokusstufe" min="0" max="7" step="1" aria-label="Schrittweite"><span aria-hidden="true">🐇</span></label><small id="fokustext"></small></div>
+    <div id="fahren" class="tasten tafel" role="group" aria-label="Montierung bewegen"><button data-richtung="N" style="grid-area:n" aria-label="Nach Norden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l8 14H4z"/></svg>N</button><button data-richtung="W" style="grid-area:w" aria-label="Nach Westen fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l14-8v16z"/></svg>W</button><button data-richtung="O" style="grid-area:o" aria-label="Nach Osten fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12L5 4v16z"/></svg>O</button><button data-richtung="S" style="grid-area:s" aria-label="Nach Süden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19L4 5h16z"/></svg>S</button><label><span aria-hidden="true">🐢</span><input type="range" id="tempo" min="0" max="3" step="1" aria-label="Geschwindigkeit"><span aria-hidden="true">🐇</span></label><small id="fahrtext"></small></div>
+  </div>
+  <div id="kuehlfeld" hidden><div class="kopf"><h3>Kühlung</h3><span id="kuehltext" role="status"></span><button id="kuehlknopf"></button></div><svg id="kuehlkurve" role="img"></svg><p id="kuehllegende"></p></div>
+  <div id="anlage"><h3>Anlage</h3><ul id="anlagewerte"></ul></div></div>
+  <div id="rechts" class="tafel"><div class="kopf"><h3 id="ptitel">Prüfung</h3><button id="weg" hidden></button></div><ul id="punkte" class="liste"></ul><div id="lauf" class="werte"></div>
+    <div id="pawahl" hidden><div class="felder"><label>Belichtung<select id="pazeit"></select></label><label>Schwenk<select id="paschwenk"></select></label></div>
+      <details id="paverlauf" hidden><summary>Verlauf</summary><table><thead><tr><th>Zeit</th><th>Azimut</th><th>Höhe</th><th>Gesamt</th></tr></thead><tbody></tbody></table></details>
+      <details><summary>Einstellungen</summary><div class="felder"><label>Zeit zum Drehen<select id="papause"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option></select></label><label>Fertig unter<select id="paziel"><option value="1">1′</option><option value="2">2′</option><option value="3">3′</option><option value="5">5′</option></select></label></div>
+        <label class="haken"><input type="checkbox" id="patauschaz">Azimut-Knöpfe wirken umgekehrt</label><label class="haken"><input type="checkbox" id="patauschalt">Höhenschrauben wirken umgekehrt</label></details></div><p id="formfehler" class="z nein" role="alert"></p><div id="aktionen" class="reihe"></div></div>
+  <div id="verlauf"><p id="verlaufleer">Noch keine Warnungen oder Meldungen</p>
+  <div id="warnbox" hidden><h3>Bisherige Warnungen</h3><ul id="warnungen" class="log"></ul></div>
+  <div id="logbox" hidden><h3>Meldungen von INDIGO</h3><ul id="log" class="log"></ul></div></div>
 </section></main>
-<div id="leiste"></div>
 <dialog id="frage"><h2></h2><p></p><div><button id="nein">Zurück</button><button id="ja" class="haupt"></button></div></dialog>
 <script src="/gemeinsam.js"></script>
+<script src="/aufnahme.js"></script>
+<script src="/fokus.js"></script>
+<script src="/kuehlung.js"></script>
+<script src="/winkel.js"></script>
+<script src="/polar.js"></script>
+<script src="/ablauf.js"></script>
 <script src="/session.js"></script>
+<script src="/gesten.js"></script>
 </body>
 </html>

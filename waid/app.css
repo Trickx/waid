@@ -1,44 +1,245 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-:root{--bg:#101418;--fl:#1a2027;--ln:#323b45;--tx:#eef2f5;--le:#9fabb7;--ak:#5aa9ff;--gut:#4cc36a;--mi:#e5b13a;--sl:#ff6b5e}
-body.nacht{--bg:#0a0000;--fl:#180303;--ln:#4a1212;--tx:#ff6a5a;--le:#b8463a;--ak:#ff5040;--gut:#ff8a70;--mi:#ff5a48;--sl:#ff3020}
+:root{color-scheme:dark;scrollbar-color:var(--ln) var(--bg);--bg:#101418;--fl:#1a2027;--ln:#323b45;--tx:#eef2f5;--le:#9fabb7;--ak:#5aa9ff;--gut:#4cc36a;--mi:#e5b13a;--sl:#ff6b5e;--glas:#0b0f1480;--ra:#3987e5;--dec:#c98500}
+.nacht{--bg:#0a0000;--fl:#180303;--ln:#4a1212;--tx:#ff6a5a;--le:#b8463a;--ak:#ff5040;--gut:#ff8a70;--mi:#ff5a48;--sl:#ff3020;--glas:#12020280;--ra:#ff7a60;--dec:#c8402c}
 *{box-sizing:border-box}
+option{background:var(--fl);color:var(--tx)}
+::placeholder{color:var(--le);opacity:.7}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--ak)}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 body{padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 100px max(14px,env(safe-area-inset-left));max-width:1100px;margin:auto}
-header{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
-h1{font-size:20px;margin:0;flex:1}a{color:var(--ak)}h2{font-size:23px;margin:0 0 2px}h3{font-size:16px;margin:18px 0 6px;color:var(--le);font-weight:600}
+h1{font-size:20px;margin:0;flex:1}
+a{color:var(--ak)}
+h2{font-size:23px;margin:0 0 2px}
+h3{font-size:16px;margin:18px 0 6px;color:var(--le);font-weight:600}
 p{margin:4px 0 12px;color:var(--le)}
 button,select,input,.knopf{font:inherit;color:inherit;background:var(--fl);border:1px solid var(--ln);border-radius:10px;min-height:44px;padding:6px 14px}
-button,.knopf{cursor:pointer}.knopf{display:inline-flex;align-items:center;text-decoration:none}
+button,.knopf{cursor:pointer}
+.knopf{display:inline-flex;align-items:center;text-decoration:none}
 button:disabled{opacity:.4;cursor:default}
 .haupt{background:var(--ak);border-color:var(--ak);color:#04121f;font-weight:650}
 .stopp{border-color:var(--sl);color:var(--sl);font-weight:650}
 :focus-visible{outline:3px solid var(--ak);outline-offset:2px}
 .fl{background:var(--fl);border:1px solid var(--ln);border-radius:14px;padding:16px 18px}
-.fl button,.fl input,.fl select{background:var(--bg)}.fl .haupt{background:var(--ak)}
+.fl button,.fl input,.fl select{background:var(--bg)}
+.fl .haupt{background:var(--ak)}
 main{display:grid;grid-template-columns:260px 1fr;gap:12px;align-items:start}
 nav{display:grid;gap:6px}
 nav button{display:grid;grid-template-columns:26px 1fr;text-align:left;align-items:center;gap:4px;min-height:52px;padding:6px 10px;line-height:1.2}
 nav button[aria-current=step]{border-color:var(--ak);box-shadow:inset 4px 0 var(--ak)}
 nav small{display:block;color:var(--le);font-size:14px}
-.z{font-weight:700;font-size:18px;text-align:center;color:var(--le)}.z.ok{color:var(--gut)}.z.warn{color:var(--mi)}.z.nein{color:var(--sl)}
+.z{font-weight:700;font-size:18px;text-align:center;color:var(--le)}
+.z.ok{color:var(--gut)}
+.z.warn{color:var(--mi)}
+.z.nein{color:var(--sl)}
 ul.liste{list-style:none;margin:0;padding:0}
-.liste li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);min-height:44px}.liste li:first-child{border:0}
+.liste li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);min-height:44px}
+.liste li:first-child{border:0}
 .liste small{display:block;color:var(--le);font-size:15px}
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px}
-form label,.feld{display:grid;gap:3px;color:var(--le);font-size:15px}form input,form select{color:var(--tx);font-size:17px;width:100%}
+form label,.feld{display:grid;gap:3px;color:var(--le);font-size:15px}
+form input,form select{color:var(--tx);font-size:17px;width:100%}
 form .breit{grid-column:1/-1}
 .reihe{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:end}
 .werte{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:12px 0}
-.werte div{color:var(--le);font-size:15px}.werte b{display:block;font-size:27px;line-height:1.2;color:var(--tx);font-variant-numeric:tabular-nums}
-.werte b.gut{color:var(--gut)}.werte b.mittel{color:var(--mi)}.werte b.schlecht{color:var(--sl)}
-progress{width:100%;height:12px;accent-color:var(--ak)}
+.werte div{color:var(--le);font-size:15px}
+.werte b{display:block;font-size:27px;line-height:1.2;color:var(--tx);font-variant-numeric:tabular-nums}
+.werte b.gut{color:var(--gut)}
+.werte b.mittel{color:var(--mi)}
+.werte b.schlecht{color:var(--sl)}
+.balken{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0 0 12px;color:var(--le);font-size:15px;font-variant-numeric:tabular-nums}
+.balken progress{grid-column:1/-1}
+.balken:first-child{margin-top:14px}
+progress{width:100%;height:12px;appearance:none;-webkit-appearance:none;border:1px solid var(--ln);border-radius:6px;background:var(--bg);overflow:hidden}
+progress::-moz-progress-bar{background:var(--ak)}
+progress::-webkit-progress-bar{background:var(--bg)}
+progress::-webkit-progress-value{background:var(--ak)}
 #alarm{border-left:8px solid var(--sl);margin-bottom:12px;font-weight:600}
-#leiste{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--ln);padding:10px 14px max(10px,env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-#leiste button{min-height:52px;padding:8px 20px}
-dialog{background:var(--fl);color:var(--tx);border:1px solid var(--ln);border-radius:16px;max-width:520px;padding:20px}dialog::backdrop{background:#000a}
-dialog h2{font-size:21px}dialog p{white-space:pre-line;color:var(--tx)}dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-#probe{background:var(--mi);color:#1a1200;border-radius:8px;padding:2px 10px;font-weight:650;font-size:14px}
-#log{font-size:15px;color:var(--le);margin:0;padding:0;list-style:none}
-@media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(7,1fr);gap:4px}nav button{display:block;text-align:center;padding:4px 0;min-height:48px}nav button span:last-child{display:none}.liste li{grid-template-columns:22px 1fr}.liste li button{grid-column:2;justify-self:start}}
-@media(max-width:760px){.kalib nav{grid-template-columns:repeat(4,1fr)}.kalib nav button{font-size:15px}.kalib nav button span:last-child{display:block}}
+dialog{background:var(--fl);color:var(--tx);border:1px solid var(--ln);border-radius:16px;max-width:520px;padding:20px}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:21px}
+dialog p{white-space:pre-line;color:var(--tx)}
+dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+#probe{position:fixed;right:4px;top:0;z-index:30;pointer-events:none;background:var(--mi);color:#1a1200;border-radius:8px;padding:2px 10px;font-weight:650;font-size:11px;padding:0 8px;line-height:15px}
+.log{font-size:15px;color:var(--le);margin:0;padding:0;list-style:none}
+@media(max-width:760px){main{grid-template-columns:1fr}nav{grid-template-columns:repeat(7,1fr);gap:4px}nav button{display:block;text-align:center;padding:4px 0;min-height:48px}nav button .name{display:none}.liste li{grid-template-columns:22px 1fr}.liste li button{grid-column:2;justify-self:start}}
+@media(max-width:760px){.kalib nav{grid-template-columns:repeat(4,1fr)}.kalib nav button{font-size:15px}}
+#aufnahme{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:14px 0}
+#aufnahme figcaption{display:flex;gap:8px 14px;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:8px 12px;color:var(--le);font-size:15px;margin-top:auto}
+#aufnahme figcaption label,.kopf label{display:flex;gap:8px;align-items:center;min-height:44px}
+#aufnahme .werte{margin:0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+#meridian{align-content:center}
+/* Der Platz bleibt frei, auch solange es noch kein Bild gibt */
+#hintergrund{aspect-ratio:var(--format,3/2)}
+#hintergrund:has(#foto[hidden])::before{content:"Noch kein Bild";position:absolute;inset:0;display:grid;place-items:center;color:var(--le)}
+#histobox{height:70px;background:linear-gradient(90deg,var(--ln) 1px,transparent 1px) 0 0/25% 100%,linear-gradient(var(--ln),var(--ln)) 0 100%/100% 1px no-repeat,var(--bg);border-right:1px solid var(--ln)}
+#histobox img{mix-blend-mode:screen;position:relative}
+#histoachse{position:relative;height:18px;margin:2px 4px 0;font-size:13px;line-height:18px;color:var(--le)}
+#histoachse span{position:absolute;transform:translateX(-50%)}
+#histoachse span:nth-child(1){transform:none}
+#histoachse span:nth-child(2){left:25%}
+#histoachse span:nth-child(3){left:50%}
+#histoachse span:nth-child(4){left:75%}
+#histoachse span:nth-child(5){left:auto;right:0;transform:none}
+#foto{width:100%;height:100%;object-fit:contain;display:block}
+#histo{width:100%;height:100%;display:block}
+#foto[hidden],#histo[hidden]{display:none}
+#mount{flex:1;min-height:290px}
+#mount canvas{position:absolute;inset:0}
+.schloss{position:absolute;right:6px;top:6px;width:22px;height:22px;opacity:.75}
+.schloss svg{width:100%;height:100%;fill:none;stroke:var(--tx);stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 2px #000)}
+.schloss.offen{opacity:1}
+.schloss.offen svg{stroke:var(--ak)}
+.rot{position:relative;isolation:isolate;background:var(--bg)}
+.nacht .rot::after{content:"";position:absolute;inset:0;background:#ff2a14;mix-blend-mode:multiply;pointer-events:none}
+.nacht .rot img,.nacht .rot canvas{filter:grayscale(1) brightness(.75)}
+.kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.kopf h3{margin:0}
+.kopf label{color:var(--le);font-size:15px}
+#kurve{width:100%;height:150px;display:block;margin-top:10px;touch-action:pan-y}
+#kurve text{fill:var(--le);font:13px -apple-system,system-ui,sans-serif}
+#kurve .g{stroke:var(--ln)}
+#kurve .d{fill:var(--ln);opacity:.45}
+#kurve path{fill:none;stroke-width:2;stroke-linejoin:round}
+.ra{stroke:var(--ra)}
+.dec{stroke:var(--dec)}
+.nacht .dec{stroke-dasharray:5 3}
+#kurvetext{font-size:15px;margin:4px 0 0}
+#kurvetext svg{width:22px;height:10px;margin-right:5px;stroke-width:2}
+.bild{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;display:block}
+#felder{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px}
+#felder button{background:none;border:1px solid transparent;text-align:left;padding:4px 10px;line-height:1.25;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;min-width:0}
+#felder button:hover{border-color:var(--ln)}
+#felder small{color:var(--le);font-size:14px}
+#felder b{font-size:20px;font-variant-numeric:tabular-nums}
+#felder .gut{color:var(--gut)}
+#felder .mittel{color:var(--mi)}
+#felder .schlecht{color:var(--sl)}
+#fortschritt{position:relative;margin:6px 10px 4px;height:12px}
+#serie{display:block;height:100%}
+/* Einzelbelichtung: durchscheinend über dem Balken der Serie */
+#einzel{position:absolute;left:1px;top:1px;bottom:1px;max-width:calc(100% - 2px);width:0;background:#fff;opacity:.38;border-radius:5px;transition:width 1s linear}
+.nacht #einzel{background:#ff8a70}
+@media(max-width:900px){#felder{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){#felder button{padding:4px 6px}#felder b{font-size:17px}#felder small{font-size:13px}}
+.knapp{display:none}
+#gwerte svg{width:14px;height:8px;margin-right:5px;stroke-width:3}
+#histotext{margin-left:auto}
+/* Werte des Bildes rechts neben dem Histogramm */
+#histobild{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:0 14px;padding:8px 12px 0}
+#histobild>div:first-child{display:flex;flex-direction:column;min-width:0;min-height:0}
+#bildwerte{border-collapse:collapse;font-size:13px;line-height:17px;font-variant-numeric:tabular-nums;align-self:center;width:100%}
+#bildwerte td,#bildwerte th{padding:0;text-align:right;font-weight:600}
+#bildwerte td:first-child{text-align:left;color:var(--le);font-weight:400}
+.kR{color:#ff7b70}
+.kG{color:#58cc74}
+.kB{color:#6fb0ff}
+.nacht :is(.kR,.kG,.kB){color:var(--tx)}
+/* Tasten für Montierung und Fokussierer */
+.tasten button{min-height:0;padding:0;width:78px;justify-self:center;background:var(--glas);display:flex;align-items:center;justify-content:center;gap:6px;font-weight:650;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tasten button svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
+#fahren .faehrt{background:var(--ak);color:#04121f;text-shadow:none}
+.tasten label{grid-area:t;display:flex;align-items:center;gap:8px}
+.tasten label span{filter:grayscale(1) brightness(1.6);font-size:18px}
+.nacht .tasten label span{filter:grayscale(1) brightness(.6) sepia(1) hue-rotate(-50deg) saturate(8) brightness(.8)}
+.nacht input[type=range]{filter:grayscale(1) brightness(.7) sepia(1) hue-rotate(-50deg) saturate(8)}
+#tempo,#fokusstufe{flex:1;min-width:0;min-height:0;padding:0;border:0;background:none;accent-color:var(--ak)}
+#fahrtext,#fokustext{grid-area:x;text-align:center;font-size:13px;line-height:16px}
+#fokuspos{grid-area:n;align-self:center;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+#fokuspad #fokusstopp{width:100%}
+/* Anlage */
+#anlage ul{list-style:none;margin:0;padding:0}
+#anlage li{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.75;color:var(--tx)}
+#anlage .z{font-size:14px;width:14px}
+#anlage b{margin-left:auto;font-variant-numeric:tabular-nums}
+@media(max-width:760px){#histobild{grid-template-columns:minmax(0,1fr) 178px;gap:0 8px}#bildwerte{font-size:12px}#histoachse span:nth-child(even){display:none}}
+/* Autofokus: Stern oben links wie das Guiding, Kurve unten wie das Histogramm, dazwischen je Position ein Bild */
+#sternfeld{display:grid;grid-template:auto 1fr/minmax(120px,240px) minmax(0,1fr);gap:4px 16px}
+#sternbild{grid-row:1/3;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#000}
+#sternbild img,#sternbild svg{position:absolute;inset:0;width:100%;height:100%}
+#sternleer{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-size:14px;color:var(--le)}
+#sternfeld .werte{align-content:center}
+#profil path{fill:none;stroke:var(--ak);stroke-width:2.5;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 1px #000)}
+#marken{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#marken circle{fill:none;stroke:var(--gut);stroke-width:1.5;vector-effect:non-scaling-stroke}
+#afkurve{height:220px}
+#fokuskurve{width:100%;height:100%;display:block}
+#fokuskurve text{fill:var(--le);font:13px -apple-system,system-ui,sans-serif}
+#fokuskurve .mitte{fill:var(--gut);font-weight:650}
+#fokuskurve .g{stroke:var(--ln)}
+#fokuskurve .ziel{stroke:var(--gut);stroke-width:1.5;stroke-dasharray:5 4}
+#fokuskurve path{fill:none;stroke:var(--ak);stroke-width:2;stroke-linejoin:round}
+#fokuskurve circle{fill:var(--ak)}
+#fokuskurve .beste{fill:var(--gut)}
+#fokuskurve .aktiv{fill:none;stroke:var(--tx);stroke-width:1.5}
+#reihe{display:flex;gap:4px;overflow-x:auto;min-height:96px;align-items:center}
+#reihe p{margin:auto;font-size:14px}
+#reihe button{flex:none;width:64px;min-height:0;padding:3px;display:grid;justify-items:center;line-height:1.2;border-color:transparent;background:none}
+#reihe .rot{width:52px;height:52px;border-radius:6px;overflow:hidden}
+#reihe img{width:100%;height:100%;display:block}
+#reihe b{font-size:14px;font-variant-numeric:tabular-nums}
+#reihe small{font-size:12px;color:var(--le);font-variant-numeric:tabular-nums}
+#reihe .beste b{color:var(--gut)}
+#reihe .beste .rot{outline:2px solid var(--gut)}
+#reihe [aria-pressed=true]{border-color:var(--tx)}
+@media(max-width:760px){#sternfeld{grid-template-columns:120px minmax(0,1fr)}}
+/* Abbrechen: klein, füllt sich beim Halten */
+button.halten{position:relative;overflow:hidden;min-height:36px;padding:4px 12px;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button.halten span{position:relative;pointer-events:none}
+button.halten::before{content:"";position:absolute;inset:0;background:var(--sl);opacity:.35;transform:scaleX(0);transform-origin:left}
+button.halten.laeuft::before{transform:scaleX(1);transition:transform 5s linear}
+#aktionen:empty{display:none}
+@media(min-width:901px){#felder{grid-template-columns:minmax(0,1.35fr) repeat(6,minmax(0,1fr))}}
+/* Warnungen liegen über der Seite, statt sie zu verschieben */
+#alarmplatz #alarm{position:fixed;z-index:5;left:14px;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:1072px;margin:0 auto;box-shadow:0 4px 20px #000c}
+.kalib #alarmplatz #alarm{bottom:calc(14px + env(safe-area-inset-bottom))}
+/* Logo */
+.logo{width:28px;height:28px;margin-right:8px;vertical-align:-7px}
+.nacht .logo{filter:grayscale(1) brightness(.6) sepia(1) hue-rotate(-50deg) saturate(8) brightness(.8)}
+/* Nachts ist alles rot: laufend hell, Problem umrandet, sonst dunkler */
+/* Kopf: Burgermenü, daneben Titel oder Status */
+.unsichtbar{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html{scrollbar-gutter:stable}#kopf{position:relative;z-index:6;display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;margin-bottom:12px}#kopf #menue>button{max-height:70px}@media(max-width:760px){#kopf{gap:6px}#kopf #menue>button{height:48px}}
+#bildwerte{table-layout:fixed;max-width:100%}
+#status b,#status strong,#felder button>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){#felder button:first-child{grid-column:1/-1}}
+/* Kühlen und Aufwärmen */
+#kuehlfeld{margin:14px 0}
+#kuehlfeld .kopf{gap:10px}
+#kuehltext{color:var(--le);font-size:15px;flex:1;min-width:0}
+#kuehlfeld h3{margin:0}
+#kuehlkurve{width:100%;height:210px;display:block;margin-top:6px;touch-action:pan-y}
+#kuehlkurve text{fill:var(--le);font:13px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#kuehlkurve .g{stroke:var(--ln)}
+#kuehlkurve .aus{stroke:var(--le);stroke-dasharray:2 4}
+#kuehlfeld path{fill:none;stroke-width:2;stroke-linejoin:round}
+#kuehlfeld .soll{stroke:var(--dec)}
+#kuehlfeld .ist{stroke:var(--ra)}
+#kuehlfeld .plan{stroke-dasharray:5 4}
+#kuehlfeld circle.ist{fill:var(--ra);stroke:var(--fl);stroke-width:2}
+#kuehllegende{display:flex;flex-wrap:wrap;gap:2px 16px;margin:4px 0 0;font-size:14px;color:var(--tx);font-variant-numeric:tabular-nums}
+#kuehllegende svg{width:22px;height:10px;margin-right:5px;stroke-width:2}
+/* Kamerawinkel: gelöstes Bild mit geplantem Ausschnitt */
+#winkelfeld{margin:14px 0}
+#winkelbild{border-radius:12px;overflow:hidden;background:#000;height:min(62vh,72vw);display:grid;place-items:center}
+#winkelkarte{width:100%;height:100%;display:block;grid-area:1/1}
+#winkelkarte[hidden]{display:none}
+#winkelleer{grid-area:1/1;color:var(--le);padding:0 16px;text-align:center}
+#winkelkarte :is(path,rect,circle){fill:none;vector-effect:non-scaling-stroke}
+#winkelkarte .rahmen{stroke:var(--le);stroke-width:1}
+#winkelkarte .mitte{stroke:#fff;stroke-width:1.5}
+#winkelkarte :is(.ziel,.pfeil){stroke:#fff;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+#winkelkarte .gut{stroke:var(--gut)}
+#winkelkarte .mittel{stroke:var(--mi)}
+#winkelkarte .schlecht{stroke:var(--sl)}
+#winkelkarte text{fill:#fff;stroke:#000;paint-order:stroke;font-family:-apple-system,system-ui,sans-serif;font-weight:650}
+#winkeltext{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;margin-top:6px;color:var(--le)}
+#kuehlfeld.fremd :is(#kuehlkurve,#kuehllegende){display:none}#kuehlfeld.ohne #kuehlkurve{opacity:.6;filter:grayscale(1)}#kuehlfeld.ohne #kuehllegende{color:var(--le)}#kuehlknopf[hidden]{display:none}.nacht #kuehlfeld.ohne #kuehlkurve{filter:none}
+/* Schmale Achse: 75 % stieße an 100 % */
+#histoachse{container-type:inline-size}
+@container(max-width:280px){#histoachse span:nth-child(4){display:none}}
+.nacht ::-webkit-calendar-picker-indicator{filter:invert(.45) sepia(1) saturate(20) hue-rotate(-35deg)}
+
+#anlage li b{white-space:nowrap}
+/* Firefox zeichnet die Schiene der Regler sonst fast weiß */
+@supports selector(::-moz-range-track){.nacht input[type=range]{appearance:none;filter:none}.nacht ::-moz-range-track{height:5px;border-radius:3px;background:var(--ln)}.nacht ::-moz-range-progress{height:5px;border-radius:3px;background:var(--ak)}.nacht ::-moz-range-thumb{width:16px;height:16px;border:0;background:var(--tx)}}

@@ -5,21 +5,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/app.webmanifest">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo-180.png">
+<script src="/nacht.js"></script>
 <title>Kalibrierbilder</title>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/tablet.css">
 </head>
 <body class="kalib">
-<header><h1><a href="/">Waid</a> · Kalibrierbilder</h1><span id="probe" hidden>Probelauf</span><button id="nacht">Nachtsicht</button></header>
-<div id="alarm" class="fl" role="alert" hidden></div>
+<div id="kopf"><div id="menue"><button id="nacht"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg>Nachtsicht</button></div><script src="/menue.js"></script><h1>Kalibrierbilder</h1><span id="probe" hidden>Probelauf</span></div>
+<div id="alarmplatz"><div id="alarm" class="fl" role="alert" hidden></div></div>
 <main><nav aria-label="Bildart"></nav>
 <section class="fl"><h2 id="titel"></h2><p id="text"></p>
   <form id="wahl" autocomplete="off">
+    <label data-nur="FLAT DARKFLAT">Filter<select name="filter"></select></label>
     <label>Anzahl<input name="anzahl" inputmode="numeric"></label>
     <label data-nur="DARK DARKFLAT">Belichtung in Sekunden<input name="zeit" inputmode="decimal"></label>
     <label data-nur="FLAT">Helligkeit im Histogramm<select name="ziel"><option value="30">30 %</option><option value="40">40 %</option><option value="50">50 %</option></select></label>
   </form>
-  <div id="live"></div>
   <div id="aktionen" class="reihe"></div>
+  <div id="live"></div>
   <h3>Prüfung</h3><ul id="punkte" class="liste"></ul>
 </section></main>
 <dialog id="frage"><h2></h2><p></p><div><button id="nein">Zurück</button><button id="ja" class="haupt"></button></div></dialog>

@@ -5,7 +5,7 @@ const $=s=>document.querySelector(s), Q=new URLSearchParams(location.search), PR
 const D=document.documentElement.dataset, HOST=Q.get("indigo")||(D.host||location.hostname)+":"+D.port;
 const KAM="Imager Agent", GUI="Guider Agent", MON="Mount Agent", SKR="Scripting Agent", KON="Configuration Agent";
 const SOLVER=["Platesolver Agent","Astrometry Agent","ASTAP Agent"], AGENTEN=[KAM,GUI,MON,SKR,KON,...SOLVER];
-const G={}, grenze={}; let ws, offen=false, geladen=0;
+const G={}, grenze={}, hoechst={}; let ws, offen=false, geladen=0;
 let S={}, standDa=false;                       // S: Stand der Session, liegt auf dem Server und gilt für alle Geräte
 const log=[];
 let fehler="";
@@ -17,7 +17,7 @@ function verbinde(){
   ws.onclose=()=>{offen=false;for(const k in G)delete G[k];plane();setTimeout(verbinde,2000)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}empfange(m)};
 }
-function melde(t){if(!t||log[0]&&log[0].t===t)return;log.unshift({z:Date.now(),t:String(t)});log.length=Math.min(log.length,12)}
+function melde(t){if(t&&typeof meldung==="function")meldung(String(t));if(!t||log[0]&&log[0].t===t)return;log.unshift({z:Date.now(),t:String(t)});log.length=Math.min(log.length,12)}
 function empfange(m){
   for(const k in m){const p=m[k];
     if(k==="message"){melde(typeof p==="string"?p:p&&p.message);continue}
@@ -27,10 +27,13 @@ function empfange(m){
     const g=G[p.device]||(G[p.device]={}), alt=g[p.name];
     if(k[0]==="s"&&!alt)continue;
     if(k[0]==="d")for(const i of p.items||[])if("min" in i)(grenze[p.device+"/"+p.name]||(grenze[p.device+"/"+p.name]={}))[i.name]=Number(i.min);
-    const vor=alt?{state:alt.state,items:{...alt.items}}:null, neu=k[0]==="s"?alt:{items:{},nr:0};
+    if(k[0]==="d")for(const i of p.items||[])if("max" in i)(hoechst[p.device+"/"+p.name]||(hoechst[p.device+"/"+p.name]={}))[i.name]=Number(i.max);
+    const vor=alt?{state:alt.state,items:{...alt.items}}:null, neu=k[0]==="s"?alt:{items:{},soll:{},nr:0};
     if(p.state)neu.state=p.state;
     neu.nr++;
     for(const i of p.items||[])if("value" in i||k[0]==="d")neu.items[i.name]=i.value;
+    for(const i of p.items||[])if("target" in i)neu.soll[i.name]=Number(i.target);
+    if(k[0]==="d"&&p.name==="AGENT_WHEEL_FILTER")neu.namen=Object.fromEntries((p.items||[]).map(i=>[i.name,String(i.label||"").trim()]));
     g[p.name]=neu;
     if(vor)geaendert(p.device,p.name,vor,neu);
   }
@@ -76,6 +79,17 @@ function sternzeit(t,l=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LONGITUDE")){ret
 const datei=n=>String(n).replace(/[\\/:*?"<>|%']/g," ").trim().replace(/\s+/g,"_")||"Ziel";
 const pixel=()=>zahl(KAM,"CCD_LENS_FOV","PIXEL_SCALE_WIDTH")*3600;
 
+/* ---------- Filter ---------- */
+/* Namen aus dem Filterrad im Imager Agent, als [Platz, Name]. INDIGO trägt den gewählten als FILTER in jedes Bild ein. */
+function filterListe(){const x=gewaehlt(KAM,"FILTER_WHEEL_LIST")&&eig(KAM,"AGENT_WHEEL_FILTER"),l=x?Object.keys(x.items).map(i=>[i,(x.namen||{})[i]||""]).filter(([,n])=>n):[],eigen=l.filter(([,n])=>!/^Filter #?\d+$/.test(n));return eigen.length?eigen:l}
+const filterJetzt=()=>{const x=gewaehlt(KAM,"FILTER_WHEEL_LIST")&&eig(KAM,"AGENT_WHEEL_FILTER"),i=x&&an(KAM,"AGENT_WHEEL_FILTER")[0];return i?(x.namen||{})[i]||"":""};
+function stelleFilter(name){const f=filterListe().find(([,n])=>n===name);if(!f)throw Error("Das Filterrad in INDIGO kennt keinen Filter „"+name+"“.");return schalte(KAM,"AGENT_WHEEL_FILTER",f[0])}
+/* Verbundene Filterräder, solange im Imager Agent keines gewählt ist. */
+const freieRaeder=()=>gewaehlt(KAM,"FILTER_WHEEL_LIST")?[]:Object.keys((eig(KAM,"FILTER_WHEEL_LIST")||{items:{}}).items).filter(n=>n!=="NONE");
+const RAD="rad:",radWahl=()=>freieRaeder().map(n=>[RAD+n,"„"+n+"“ auswählen"]),ohneRad=()=>freieRaeder().length?"kein Filterrad gewählt":"kein Filterrad verbunden";
+function nimmRad(name){if(nimmtAuf())throw Error("Während der Aufnahme lässt sich das Filterrad nicht wählen.");return schalte(KAM,"FILTER_WHEEL_LIST",name)}
+const frageFilter=name=>frage("Filter „"+name+"“ eingesetzt?","INDIGO trägt den Namen in jedes Bild ein, kann aber nicht prüfen, welcher Filter wirklich vor der Kamera sitzt. Nach dem Wechsel neu fokussieren.","Ist eingesetzt",()=>stelleFilter(name));
+
 /* ---------- Prüfpunkte ---------- */
 const FIX={}; // Knöpfe an den Prüfpunkten
 function liste(){const l=[];const f=(s)=>(t,u,fix,name)=>{l.push({s,t,u,fix,name})};return{l,ok:f("ok"),warn:f("warn"),nein:f("nein"),offen:f("offen")}}
@@ -95,6 +109,12 @@ function pruefKamera(c,p,art="LIGHT"){
     const vb=zahl(KAM,"CCD_FRAME","WIDTH"),b=zahl(KAM,"CCD_INFO","WIDTH"),vh=zahl(KAM,"CCD_FRAME","HEIGHT"),h=zahl(KAM,"CCD_INFO","HEIGHT");
     if(b>0)vb>=b*.98&&vh>=h*.98?c.ok("Volles Bildfeld"):c.nein(`Nur ein Ausschnitt aktiv: ${vb} × ${vh}`,"Der Sensor hat "+b+" × "+h+" Pixel.",setzeZahl(KAM,"CCD_FRAME",{LEFT:0,TOP:0,WIDTH:b,HEIGHT:h}),"Voll");
     for(const [f,pr,n] of [["gain","CCD_GAIN","Gain"],["offset","CCD_OFFSET","Offset"]]){const v=zahl(KAM,pr,f.toUpperCase());if(p[f]!=null&&!isNaN(v))gleich(v,p[f])?c.ok(n+" "+v):c.nein(`${n} steht auf ${v}, geplant ${p[f]}`,"",setzeZahl(KAM,pr,{[f.toUpperCase()]:p[f]}),"Setzen")}
+    if(licht||art==="FLAT"){const f=filterJetzt(),l=filterListe(),r=freieRaeder();
+      if(r.length)c[p.filter&&licht?"nein":"warn"]("Kein Filterrad gewählt",(p.filter?"Geplant ist „"+p.filter+"“. ":"")+"So steht kein Filter im FITS-Kopf.",r.length===1?()=>nimmRad(r[0]):undefined,"Auswählen");
+      else if(p.filter&&!l.length)c.nein("Kein Filterrad verbunden","Geplant ist „"+p.filter+"“. In INDIGO den Treiber „Manual filter wheel“ einschalten und das Gerät verbinden.");
+      else if(p.filter&&!l.some(([,n])=>n===p.filter))c.nein("INDIGO kennt den Filter „"+p.filter+"“ nicht","Den Namen im Filterrad oder im Plan anpassen.");
+      else if(p.filter&&f!==p.filter)c[licht?"nein":"warn"](f?"Filter in INDIGO: "+f:"In INDIGO ist kein Filter gewählt","Geplant ist „"+p.filter+"“.",()=>frageFilter(p.filter),"Wechseln");
+      else if(f)c.ok("Filter: "+f,"Steht so im FITS-Kopf. Ob er wirklich eingesetzt ist, bitte selbst prüfen.")}
     const k=eig(KAM,"CCD_COOLER"),t=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE");
     if(k){
       if(!licht){ // Hier kein Knopf zum Kühlen: Er würde eine langsame Abkühlung überholen.
@@ -104,8 +124,10 @@ function pruefKamera(c,p,art="LIGHT"){
         else Math.abs(t-p.temp)<=.5?c.ok(`Sensor ${komma(t)} °C, wie geplant`):c[flat?"warn":"offen"](`Sensor ${komma(t)} °C, geplant ${komma(p.temp,0)} °C`,flat?"Bei kurzen Belichtungen nicht entscheidend.":"Warten, bis die Temperatur steht.");
       }
       else if(p.temp==null)c.warn(k.items.ON?`Kühlung läuft, Sensor ${komma(t)} °C`:"Keine Kühlung geplant",k.items.ON?"Im Plan steht keine Solltemperatur.":"Darks passen dann nur bei gleicher Temperatur.");
+      else if(rampeAktiv())c.offen(`Sensor ${komma(t)} °C`,kuehlText(KU.s));
+      else if(fremdeRampe())c.offen(`Sensor ${komma(t)} °C, Ziel ${komma(p.temp,0)} °C`,FREMD+".");
       else if(!k.items.ON)c.nein("Kühlung ist aus","Geplant sind "+komma(p.temp,0)+" °C.",kuehle,"Kühlen");
-      else Math.abs(t-p.temp)<=1?c.ok(`Sensor ${komma(t)} °C, Kühlleistung ${komma(zahl(KAM,"CCD_COOLER_POWER","POWER"),0)} %`):c.offen(`Sensor ${komma(t)} °C, Ziel ${komma(p.temp,0)} °C`,"Warten, bis die Temperatur steht.",kuehle,"Neu setzen");
+      else Math.abs(t-p.temp)<=1?c.ok(`Sensor ${komma(t)} °C, Kühlleistung ${komma(zahl(KAM,"CCD_COOLER_POWER","POWER"),0)} %`):c.offen(`Sensor ${komma(t)} °C, Ziel ${komma(p.temp,0)} °C`,"Kühlt langsam, etwa 3 °C pro Minute.",kuehle,"Kühlen");
       const l=zahl(KAM,"CCD_X_CCD_FAN","FAN_SPEED");if(k.items.ON&&l===0)c.nein("Der Kameralüfter ist aus, obwohl gekühlt wird","",setzeZahl(KAM,"CCD_X_CCD_FAN",{FAN_SPEED:1}),"Einschalten");
     }
     const frei=zahl(KAM,"AGENT_IMAGER_DISK_USAGE","FREE"),brauch=b*h*2*(p.anzahl||0)/1048576;
@@ -114,7 +136,6 @@ function pruefKamera(c,p,art="LIGHT"){
     const br=zahl(KAM,"CCD_LENS","FOCAL_LENGTH");if(licht&&!isNaN(br))br>0?c.ok("Brennweite "+komma(br*10,0)+" mm, "+komma(pixel(),2)+"″ je Pixel"):c.warn("Keine Brennweite eingetragen","Im Lens Profile der Kamera ergänzen.");
   }
 }
-async function kuehle(){await zahlSetzen(KAM,"CCD_TEMPERATURE",{TEMPERATURE:P().temp}).catch(()=>{});if(!wert(KAM,"CCD_COOLER","ON"))await schalte(KAM,"CCD_COOLER","ON")}
 let nachFrage=null;
 function frage(titel,text,ja,tun){const d=$("#frage");d.querySelector("h2").textContent=titel;d.querySelector("p").textContent=text;$("#ja").textContent=ja;nachFrage=tun;d.showModal()}
 function tu(f){fehler="";try{Promise.resolve(f()).catch(zeigeFehler)}catch(e){zeigeFehler(e)}plane()}
@@ -127,8 +148,32 @@ const zeile=(w,t,k="")=>`<div><b class="${k}">${w}</b>${t}</div>`;
 const BILDPHASE=["Bereit","Filterwechsel","Autofokus","Belichtung","Dithern","Warten","Rotation","Schwenk","Kalibrierung"];
 $("#nein").onclick=()=>$("#frage").close();
 $("#ja").onclick=()=>{$("#frage").close();const f=nachFrage;nachFrage=null;if(f)tu(f)};
-const E=(()=>{try{return JSON.parse(localStorage.getItem("pa"))||{}}catch(e){return{}}})(),nacht=()=>document.body.classList.toggle("nacht",!!E.nacht);
+const E=(()=>{try{return JSON.parse(localStorage.getItem("pa"))||{}}catch(e){return{}}})(),nacht=()=>nachtsicht(E.nacht);
 nacht();$("#nacht").onclick=()=>{E.nacht=!E.nacht;try{localStorage.setItem("pa",JSON.stringify(E))}catch(e){}nacht()};
 $("#probe").hidden=!PROBE;
 setInterval(plane,1000);setInterval(()=>{if(!schmutzig)hole()},5000);
 function starteSeite(los){if(PROBE){const s=document.createElement("script");s.src="/probe.js";s.onload=los;document.head.append(s)}else los()}
+
+/* ---------- Abbrechen erst nach 5 s Halten, damit kein Versehen eine Aufnahme beendet ---------- */
+const HALTEN=5000;
+const halteknopf=t=>`<button data-halten="${t}" class="stopp halten" title="5 Sekunden gedrückt halten" aria-label="Aufnahme abbrechen, 5 Sekunden gedrückt halten"><span>Abbrechen</span></button>`;
+let halt=null;
+function halteEnde(kurz){
+  if(!halt)return;const{b,takt,text}=halt;halt=null;clearInterval(takt);b.classList.remove("laeuft");
+  const s=b.firstElementChild;s.textContent=kurz?"5 s halten":text;if(kurz)b._z=setTimeout(()=>{s.textContent=text},2000)}
+function halteStart(b){
+  halteEnde();clearTimeout(b._z);b.style.minWidth=b.offsetWidth+"px";const start=performance.now(),s=b.firstElementChild;
+  b.classList.add("laeuft");s.textContent="Noch 5 s";
+  halt={b,text:"Abbrechen",takt:setInterval(()=>{
+    if(!b.isConnected||b.disabled||document.hidden)return halteEnde();
+    const rest=HALTEN-(performance.now()-start);
+    if(rest>0){s.textContent=`Noch ${Math.ceil(rest/1000)} s`;return}
+    halteEnde();tu(T[b.dataset.halten])},100)}}
+const halteZiel=e=>e.target.closest&&e.target.closest("[data-halten]");
+document.addEventListener("pointerdown",e=>{const b=halteZiel(e);if(b&&e.isPrimary&&e.button===0)halteStart(b)});
+for(const n of["pointerup","pointercancel"])document.addEventListener(n,()=>halteEnde(true));
+document.addEventListener("pointermove",e=>{if(!halt)return;const r=halt.b.getBoundingClientRect(),d=20;if(e.clientX<r.left-d||e.clientX>r.right+d||e.clientY<r.top-d||e.clientY>r.bottom+d)halteEnde(true)});
+document.addEventListener("contextmenu",e=>{if(halteZiel(e))e.preventDefault()});
+document.addEventListener("keydown",e=>{const b=halteZiel(e);if(b&&(e.key===" "||e.key==="Enter")){e.preventDefault();if(!e.repeat)halteStart(b)}});
+document.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter")halteEnde(true)});
+addEventListener("blur",()=>halteEnde());

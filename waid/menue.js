@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/* Burgermenü oben links, auf allen Seiten gleich, mit Neustart und Herunterfahren. Füllt <div id="menue">; was schon darin steht, kommt ans Ende des Menüs. */
+"use strict";
+(()=>{
+  const m=document.getElementById("menue");if(!m)return;
+  const st=document.createElement("style");
+  st.textContent=`#menue{position:relative;z-index:20;text-shadow:none}#menue>button{width:100%;height:100%;min-width:48px;min-height:48px;margin:0;padding:0;display:grid;place-items:center;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--ln,#444);border-radius:12px;background:var(--fl,#1a2027)}
+#menue svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#menue>div{position:absolute;left:0;top:calc(100% + 6px);width:270px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 84px);overflow-y:auto;overscroll-behavior:contain;padding:8px;display:grid;gap:4px;border:1px solid var(--ln,#444);border-radius:14px;background:var(--fl,#1a2027);box-shadow:0 8px 30px #000c}#menue>div[hidden]{display:none}
+#menue>div>*{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 12px;margin:0;border:1px solid transparent;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer}#menue>div>:hover,#menue [aria-current]{border-color:var(--ln,#444);background:#8883}
+#menue .kopfzeile{font-weight:700;font-size:20px}#menue .kopfzeile img{width:28px;height:28px;margin:0}#menue hr{min-height:0;height:1px;padding:0;margin:4px 0;border:0;background:var(--ln,#444)}
+#system{width:min(480px,calc(100vw - 24px));padding:20px;border:1px solid var(--ln,#444);border-radius:16px;background:var(--fl,#1a2027);color:var(--tx,inherit);font-size:17px;line-height:1.45}#system::backdrop{background:#000a}
+#system h2{margin:0 0 10px;font-size:21px}#system p{margin:0 0 10px;color:inherit}#system ul{margin:0 0 10px;padding-left:22px}#system li{margin:4px 0}
+#system div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}#system button{width:auto;min-height:48px;margin:0;padding:0 18px;border:1px solid var(--ln,#444);border-radius:12px;background:none;color:inherit;font:inherit;cursor:pointer}#system #systemja{font-weight:650;border-color:currentColor}#system button[hidden]{display:none}#system button:disabled{opacity:.4;cursor:default}`;
+  document.head.append(st);
+  const probe=new URLSearchParams(location.search).has("probe"),svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const SEITEN=[["/session","Session",'<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>'],["/session?schritt=polar","Polar Alignment",'<path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/>'],
+    ["/kalibrierung","Kalibrierbilder",'<path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/>'],["/telescopius","Ziel aus Telescopius",'<circle cx="12" cy="12" r="7"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/>']];
+  const extra=[...m.children],b=document.createElement("button"),l=document.createElement("div");
+  b.type="button";b.innerHTML=svg('<path d="M4 6h16M4 12h16M4 18h16"/>');b.setAttribute("aria-label","Menü");b.setAttribute("aria-expanded","false");b.title="Menü";
+  l.hidden=true;l.innerHTML=`<a class="kopfzeile" href="/"><img class="logo" src="/logo.svg" alt="">Waid</a>`+SEITEN.map(([u,n,d])=>`<a href="${u}${probe&&u!=="/telescopius"?(u.includes("?")?"&":"?")+"probe":""}"${location.pathname.startsWith(u)?' aria-current="page"':""}>${svg(d)}${n}</a>`).join("")+(extra.length?"<hr>":"");
+  const WAS={waid:["Waid neu starten",'<path d="M20 12a8 8 0 11-2.6-5.9M20 3v4.5h-4.5"/>',"INDIGO und eine laufende Aufnahme arbeiten weiter. Die Seite ist einige Sekunden weg und lädt dann neu.","Neu starten"],
+    neustart:["System neu starten",'<path d="M4 5h16v11H4zM9 20h6M12 16v4"/><path d="M15 10.5a3 3 0 11-1-2.2M15 7.5v1.8h-1.8"/>',"Der ganze Rechner startet neu, auch INDIGO. Das dauert einige Minuten.","Neu starten"],
+    aus:["System herunterfahren",'<path d="M12 3v9M6.5 6.5a8 8 0 1011 0"/>',"Der ganze Rechner geht aus, auch INDIGO. Einschalten geht danach nur am Gerät selbst.","Herunterfahren"]};
+  const strich=document.createElement("hr"),d=document.createElement("dialog"),q=s=>d.querySelector(s);d.id="system";
+  d.innerHTML='<h2></h2><p></p><ul></ul><p id="systemtext" role="status"></p><div><button type="button" id="systemnein">Zurück</button><button type="button" id="systemja"></button></div>';
+  l.append(...extra,strich,...Object.entries(WAS).map(([w,[n,bild]])=>{const k=document.createElement("button");k.type="button";k.dataset.system=w;k.innerHTML=svg(bild)+n;k.onclick=()=>frageSystem(w);return k}));m.append(b,l,d);
+  const hole=async(pfad,o={})=>{const r=await fetch(pfad,{cache:"no-store",signal:AbortSignal.timeout(o.method?20000:5000),...o}),x=await r.json();if(!r.ok)throw Error(x.fehler||"Das hat nicht geklappt.");return x};
+  const warte=ms=>new Promise(r=>setTimeout(r,ms)),sag=t=>{q("#systemtext").textContent=t};
+  let laeuft=false,frageNr=0;
+  d.addEventListener("cancel",e=>{if(laeuft)e.preventDefault()});q("#systemnein").onclick=()=>d.close();
+  async function frageSystem(w){
+    const nr=++frageNr,[n,,t,ja]=WAS[w],k=q("#systemja");q("h2").textContent=n+"?";q("p").textContent=t;q("ul").innerHTML="";sag("Ich prüfe, was gerade läuft …");
+    k.textContent=ja;k.disabled=true;k.hidden=false;q("#systemnein").hidden=false;q("#systemnein").textContent="Zurück";d.showModal();
+    try{
+      const s=probe?{dienst:true,neustart:true,aus:true,hinweise:{waid:[],system:["Die Kamera wird noch gekühlt (−10 °C). Besser vorher langsam aufwärmen.","Die Montierung ist nicht geparkt."]}}:await hole("/system");
+      if(nr!==frageNr)return;
+      const h=s.hinweise[w==="waid"?"waid":"system"];for(const x of h){const li=document.createElement("li");li.textContent=x;q("ul").append(li)}
+      if(!s.dienst)return sag("Waid läuft hier nicht als Dienst, deshalb geht das nicht.");
+      if(w!=="waid"&&!s[w])return sag("Waid hat das Recht dazu nicht. Bitte Waid mit install.sh neu installieren.");
+      sag("");k.textContent=h.length?"Trotzdem "+ja[0].toLowerCase()+ja.slice(1):ja;k.disabled=false;k.onclick=()=>machSystem(w,s.start);
+    }catch(e){if(nr===frageNr)sag("Waid antwortet nicht.")}}
+  async function machSystem(w,start){
+    const k=q("#systemja"),z=q("#systemnein"),zu=t=>{laeuft=false;z.textContent="Schließen";z.hidden=false;sag(t)};
+    laeuft=true;k.hidden=z.hidden=true;q("ul").innerHTML="";
+    if(probe)return zu("Probelauf: Es wurde nichts neu gestartet oder ausgeschaltet.");
+    sag("Wird ausgeführt …");
+    try{await hole("/system",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({was:w})})}
+    catch(e){if(!(e instanceof TypeError)&&e.name!=="TimeoutError")return zu(e.message)} // bricht die Verbindung ab, läuft es vermutlich schon
+    sag(w==="aus"?"Das System fährt herunter …":w==="waid"?"Waid startet neu …":"Das System startet neu …");
+    for(let weg=0,t0=Date.now();;){
+      await warte(1500);let s=null;try{s=await hole("/system?kurz")}catch(e){}
+      if(s&&s.start!==start){location.reload();return}
+      weg=s?0:weg+1;
+      if(w==="aus"&&weg>=3)return zu("Waid ist nicht mehr erreichbar. Den Strom erst trennen, wenn der Rechner wirklich aus ist. Das kann noch eine Minute dauern.");
+      if(Date.now()-t0>(w==="waid"?6e4:6e5))return zu(s?"Es ist nichts passiert. Bitte noch einmal versuchen.":"Waid ist noch nicht wieder da. Bitte am Rechner nachsehen.")}}
+  const auf=x=>{l.hidden=!x;b.setAttribute("aria-expanded",String(x))};
+  b.onclick=()=>auf(l.hidden);l.addEventListener("click",()=>auf(false));
+  document.addEventListener("touchstart",()=>{},{passive:true}); // erst damit zeigt Safari gedrückte Knöpfe
+  document.addEventListener("pointerdown",e=>{if(!m.contains(e.target))auf(false)});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!l.hidden){auf(false);b.focus()}});
+})();

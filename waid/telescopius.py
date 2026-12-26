@@ -47,6 +47,7 @@ class Indigo:
             raise Fehler(f"Der INDIGO-Server antwortet nicht ({e}).")
         self.puffer, self.werte, self.meldungen = "", {}, []
         self.rest = b""
+        self.bei = None  # wird nach jeder Nachricht mit (Gerät, Eigenschaft) gerufen
 
     def __enter__(self):
         return self
@@ -106,13 +107,16 @@ class Indigo:
                 if not isinstance(v, dict):
                     if art == "message":
                         self.meldungen.append(str(v))
+                        if self.bei:
+                            self.bei((None, None))
                     continue
                 if v.get("message"):
                     self.meldungen.append(str(v["message"]))
                 schluessel = (v.get("device"), v.get("name"))
                 if art.startswith("def"):
                     self.werte[schluessel] = {"state": v.get("state"),
-                                              "items": {i["name"]: i.get("value") for i in v.get("items", [])}}
+                                              "items": {i["name"]: i.get("value") for i in v.get("items", [])},
+                                              "soll": {i["name"]: i["target"] for i in v.get("items", []) if "target" in i}}
                 elif art.startswith("set") and schluessel in self.werte:
                     alt = self.werte[schluessel]
                     alt["state"] = v.get("state", alt["state"])
@@ -120,9 +124,13 @@ class Indigo:
                     for i in v.get("items", []):
                         if "value" in i:
                             alt["items"][i["name"]] = i["value"]
+                        if "target" in i:
+                            alt["soll"][i["name"]] = i["target"]
                 elif art == "deleteProperty":
                     for k in [k for k in self.werte if k[0] == schluessel[0] and schluessel[1] in (None, k[1])]:
                         del self.werte[k]
+                if self.bei:
+                    self.bei(schluessel)
 
     def lade(self):
         for geraet in (SCRIPTING,) + SOLVER:

@@ -3,20 +3,23 @@
 import re
 import struct
 import sys
+import threading
 import urllib.request
+import zlib
 from array import array
 
 import telescopius
 
-PFAD = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.raw")
+PFAD = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.(raw|fits)")
+JPEG = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.jpe?g")
 GRENZE = 400 * 1024 * 1024
 # Signatur: (Kanäle, Typ für array, größter Wert)
 ARTEN = {b"RAW1": (1, "B", 255), b"RAW2": (1, "H", 65535), b"RAW3": (3, "B", 255), b"RAW6": (3, "H", 65535)}
 
 
-def hole(pfad):
-    if not PFAD.fullmatch(pfad):
-        raise telescopius.Fehler("INDIGO hat kein RAW-Bild geliefert.")
+def hole(pfad, muster=PFAD):
+    if not muster.fullmatch(pfad):
+        raise telescopius.Fehler("INDIGO hat kein lesbares Bild geliefert.")
     host, port = telescopius.INDIGO
     try:
         with urllib.request.urlopen(f"http://{host}:{port}{pfad}", timeout=30) as r:
@@ -25,6 +28,14 @@ def hole(pfad):
         raise telescopius.Fehler(f"Das Bild ließ sich nicht von INDIGO laden ({e}).")
     if len(daten) > GRENZE:
         raise telescopius.Fehler("Das Bild ist zu groß.")
+    return daten
+
+
+def vorschau(pfad):
+    """Reicht das Vorschaubild durch. Direkt von INDIGO darf der Browser es zeigen, aber nicht auswerten."""
+    daten = hole(pfad, JPEG)
+    if daten[:3] != b"\xff\xd8\xff":
+        raise telescopius.Fehler("INDIGO hat kein Vorschaubild geliefert.")
     return daten
 
 
@@ -55,3 +66,85 @@ def miss(daten):
                     werte.setdefault(f, array(typ)).extend(reihe[f::3 * dx])
     mediane = [sorted(w)[len(w) // 2] / voll for w in werte.values()]
     return {"hell": max(mediane), "dunkel": min(mediane), "voll": voll}
+
+
+def fits_kopf(daten):
+    kopf, i = {}, 0
+    while i + 80 <= min(len(daten), 2880 * 100):
+        k = daten[i:i + 80].decode("ascii", "replace")
+        i += 80
+        if k[:8].rstrip() == "END":
+            return kopf, (i + 2879) // 2880 * 2880
+        if k[8:10] == "= ":
+            w = k[10:]
+            kopf[k[:8].rstrip()] = w.split("'")[1].strip() if w.lstrip().startswith("'") else w.split("/")[0].strip()
+    raise telescopius.Fehler("Der FITS-Kopf ist unvollständig.")
+
+
+def statistik(daten):
+    """Min, Max, Mittel, Median und Anteil gesättigter Pixel in Prozent je Farbe aus einem FITS- oder RAW-Bild, in Zählwerten der Kamera."""
+    tief, muster, ab, null = 1, "", 12, 0
+    if daten[:6] == b"SIMPLE":
+        k, ab = fits_kopf(daten)
+        try:
+            bit, breite, hoehe = int(k["BITPIX"]), int(k["NAXIS1"]), int(k["NAXIS2"])
+            tief, null = int(k.get("NAXIS3", 1)), int(float(k.get("BZERO", 0)))
+        except (KeyError, ValueError):
+            raise telescopius.Fehler("Der FITS-Kopf ist nicht lesbar.")
+        muster, typ, verschachtelt = k.get("BAYERPAT", "").upper(), {8: "B", 16: "h"}.get(bit), False
+        tauschen = sys.byteorder == "little"
+    else:
+        art = ARTEN.get(daten[:4])
+        if art is None or len(daten) < 12:
+            raise telescopius.Fehler("Dieses Bildformat kann Waid nicht auswerten.")
+        tief, typ, _ = art
+        breite, hoehe = struct.unpack("<II", daten[4:12])
+        verschachtelt, tauschen = tief == 3, sys.byteorder == "big"
+    if typ is None or tief not in (1, 3) or breite < 2 or hoehe < 2:
+        raise telescopius.Fehler("Dieses Bildformat kann Waid nicht auswerten.")
+    a = array(typ)
+    n = breite * hoehe * tief
+    if len(daten) < ab + n * a.itemsize:
+        raise telescopius.Fehler("Das Bild ist unvollständig.")
+    a.frombytes(memoryview(daten)[ab:ab + n * a.itemsize])
+    if tauschen and a.itemsize > 1:
+        a.byteswap()
+    # Je Farbe: Liste aus (erste Zeile, Zeilenschritt, Anfang in der Zeile, Schritt)
+    if tief == 3:
+        teile = {f: [(0, 1, i, 3)] if verschachtelt else [(i * hoehe, 1, 0, 1)] for i, f in enumerate("RGB")}
+    elif len(muster) == 4 and set(muster) == set("RGB"):
+        teile = {f: [(i // 2, 2, i % 2, 2) for i in range(4) if muster[i] == f] for f in "RGB"}
+    else:
+        teile = {"": [(0, 1, 0, 1)]}
+    voll = {"B": 255, "h": 32767, "H": 65535}[typ]
+    laenge, erg = breite * (3 if verschachtelt else 1), []
+    for f, stuecke in teile.items():
+        klein, gross, probe, satt, zahl = [], [], array(typ), 0, 0
+        for anfang, dz, h, dx in stuecke:
+            for i, z in enumerate(range(anfang, anfang // hoehe * hoehe + hoehe, dz)):
+                reihe = a[z * laenge + h:(z + 1) * laenge:dx]
+                klein.append(min(reihe))
+                gross.append(max(reihe))
+                zahl += len(reihe)
+                if gross[-1] == voll:
+                    satt += reihe.count(voll)
+                if i % 16 == 0:  # für Mittel und Median reicht jede 16. Zeile
+                    probe.extend(reihe[i // 16 % 4::4])
+        s = sorted(probe)
+        erg.append({"n": f, "min": min(klein) + null, "max": max(gross) + null,
+                    "mittel": round(sum(s) / len(s)) + null, "median": s[len(s) // 2] + null, "satt": round(100 * satt / zahl, 4)})
+    return {"breite": breite, "hoehe": hoehe, "bit": a.itemsize * 8, "kanaele": erg}
+
+
+_schloss, _letztes = threading.Lock(), (None, None)
+
+
+def bildwerte(pfad):
+    """Rechnet jedes Bild nur einmal, auch wenn mehrere Geräte zusehen."""
+    global _letztes
+    with _schloss:
+        daten = hole(pfad)
+        key = (len(daten), zlib.crc32(daten))
+        if _letztes[0] != key:
+            _letztes = (key, statistik(daten))
+        return _letztes[1]

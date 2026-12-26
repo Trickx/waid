@@ -1,0 +1,8 @@
+// Waid darf den Rechner neu starten und herunterfahren, sonst nichts. Kommt nach /etc/polkit-1/rules.d.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "waid" && [
+        "org.freedesktop.login1.reboot", "org.freedesktop.login1.reboot-multiple-sessions",
+        "org.freedesktop.login1.power-off", "org.freedesktop.login1.power-off-multiple-sessions"
+    ].indexOf(action.id) >= 0)
+        return polkit.Result.YES;
+});
