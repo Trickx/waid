@@ -1,0 +1,7 @@
+# Waid: SD-Karte oder USB-Stick gesteckt oder gezogen. Kommt nach /etc/udev/rules.d.
+# Was über dem Bilderordner von INDIGO hängt, entscheidet allein Waid, deshalb kein weiterer Dienst für SD-Karten.
+SUBSYSTEM!="block", GOTO="waid_ende"
+ACTION=="add", KERNEL=="mmcblk*p*", ENV{SYSTEMD_WANTS}=""
+ACTION=="add|remove", KERNEL=="mmcblk*", RUN+="/usr/bin/systemctl --no-block start waid-speicher@anwenden.service"
+ACTION=="add|remove", ENV{ID_BUS}=="usb", RUN+="/usr/bin/systemctl --no-block start waid-speicher@anwenden.service"
+LABEL="waid_ende"

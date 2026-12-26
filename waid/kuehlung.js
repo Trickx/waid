@@ -17,14 +17,16 @@ async function rufKuehlung(d){
 setInterval(()=>{if(sichtbar()&&offen&&Date.now()-KU.um>=(rampeAktiv()?2900:15e3)){KU.um=Date.now();rufKuehlung().catch(()=>{})}},1000);
 const kuehle=()=>rufKuehlung({art:"kuehlen",ziel:P().temp});
 const aussen=()=>zahl(KAM,"FOCUSER_TEMPERATURE","TEMPERATURE");
-const waerme=()=>frage("Kamera aufwärmen?","Die Kamera wird langsam wärmer, dann geht die Kühlung aus. Darks bei dieser Temperatur sollten fertig sein.","Aufwärmen",()=>rufKuehlung({art:"waermen"}));
+const waerme=()=>frage("Kamera aufwärmen?","Die Kamera wird langsam wärmer, dann geht die Kühlung aus. Darks bei dieser Temperatur sollten fertig sein.","Aufwärmen",()=>{merk("kuehlung","an");return rufKuehlung({art:"waermen"})}); // die Tafel bleibt danach stehen und meldet das Ende
 const kuehlAlarme=()=>!rampeAktiv()&&KU.s.phase==="fehler"&&KU.s.her<600?[KU.s.text]:[];
 
 /* So wird die Rampe verlaufen, wenn man sie jetzt startet. Rechnet wie kuehlung.py. */
 function kuehlPlan(art,beispiel=false){
-  const mess=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"),ist=beispiel&&isNaN(mess)?20:mess,s=KU.s,a=aussen();
+  const mess=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"),ist=beispiel&&isNaN(mess)?20:mess,a=aussen();
   const ziel=beispiel?Math.round(ist)-20:art==="kuehlen"?P().temp:Math.max(Math.round(ist),isNaN(a)?20:Math.round(a));if(isNaN(ist)||ziel==null)return null;
-  let soll=Math.round(ist),t=0;const v=[[0,soll]];
+  return kuehlRampe(art,Math.round(ist),ziel)}
+function kuehlRampe(art,soll,ziel){
+  const s=KU.s,v=[[0,soll]];let t=0;
   while(soll!==ziel){const w=ziel-soll;soll=Math.abs(w)<=1?ziel:soll+Math.sign(w);v.push([t+=s.takt,soll])}
   if(art==="waermen")v.push([t+=s.takt,soll]);else v.push([t+=s.stabil,soll]);
   return{art,phase:"vorschau",ziel,verlauf:[],vorschau:v,t:0,dauer:t+(art==="waermen"?s.nachlauf:0)}}
@@ -32,14 +34,18 @@ function kuehlPlan(art,beispiel=false){
 function ohneKuehlung(){
   const da=!!eig(KAM,"CCD_COOLER"),fertig=da&&P().temp!=null;
   return{...kuehlPlan("kuehlen",!fertig),phase:"ohne",text:fertig?"":"Beispiel",grund:!gewaehlt(KAM,"FILTER_CCD_LIST")?"Keine Kühlung, es ist keine Kamera gewählt.":!da?"Keine Kühlung, diese Kamera hat keine.":fertig?`Nichts zu tun, die Kühlung hält ${gradC(P().temp,1)}.`:"Keine Kühlung, im Plan steht keine Sensortemperatur."}}
+/* Im Schritt Aufnahme ohne laufende Kühlung: ein blasses Beispiel für das Aufwärmen. */
+function ohneWaerme(){
+  const mess=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"),ziel=isNaN(mess)?20:Math.round(mess),von=P().temp;
+  return{...kuehlRampe("waermen",von!=null&&von<ziel?Math.round(von):ziel-20,ziel),phase:"ohne",text:"Beispiel",grund:"Nichts aufzuwärmen, die Kühlung ist aus."}}
 function kuehlSicht(){ // was gerade zu zeigen ist: laufende oder eben beendete Rampe, sonst die Vorschau
   const s=KU.s,art=schritt===1?"kuehlen":schritt===6?"waermen":"",an=wert(KAM,"CCD_COOLER","ON")===true;
   if(offen&&art==="kuehlen"&&G[KAM]&&!eig(KAM,"CCD_COOLER"))return ohneKuehlung();
   if(!offen||!art||!eig(KAM,"CCD_COOLER")||schritt===6&&nimmtAuf())return null;
   if(rampeAktiv())return s;
-  if(schritt===6&&bildmodus()&&!anlageAn())return null;
+  if(schritt===6&&merk("kuehlung")!=="an")return null;
   if(s.art===art&&s.verlauf&&s.verlauf.length&&(s.phase==="fertig"?s.her<3600&&an===(art==="kuehlen"):s.her<600))return s;
-  if(art==="waermen")return an?kuehlPlan(art):null;
+  if(art==="waermen")return an?kuehlPlan(art):ohneWaerme();
   return P().temp==null||an&&Math.abs(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")-P().temp)<=1?ohneKuehlung():kuehlPlan(art)}
 const FREMD="INDIGO kühlt schon langsam, nichts zu tun";
 const gradC=(x,n=0)=>komma(x,Number.isInteger(x)?0:n)+" °C";

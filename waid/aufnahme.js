@@ -175,8 +175,8 @@ function guideWerte(){
 
 /* ---------- 3D-Ansicht, wird erst geladen, wenn man sie sieht ---------- */
 function zeigeMontierung(m){
-  const breite=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LATITUDE"),ohne=isNaN(m.ha)||isNaN(m.dec)||m.park||Math.abs(m.dec)>89.5;
-  $("#mounttext").textContent=breite<0?"Die 3D-Ansicht gibt es nur für die Nordhalbkugel":ohne?(m.park?"Parkposition":"Zeigt zum Pol"):`Stundenwinkel ${komma(m.ha,1)} h, Dec ${komma(m.dec,0)}°`;
+  const breite=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LATITUDE"),ohne=isNaN(m.ha)||isNaN(m.dec)||Math.abs(m.dec)>89.5;
+  $("#mounttext").textContent=breite<0?"Die 3D-Ansicht gibt es nur für die Nordhalbkugel":m.park?"Parkposition":ohne?"Zeigt zum Pol":`Stundenwinkel ${komma(m.ha,1)} h, Dec ${komma(m.dec,0)}°`;
   if(breite<0)return;
   if(A.view===null){A.view=false;import("/mount3d.js").then(x=>{A.view=new x.MountView($("#mount"));A.mount="";plane()}).catch(()=>{$("#mount").hidden=true;$("#mounttext").textContent="Dieser Browser kann die 3D-Ansicht nicht zeigen"})}
   if(!A.view)return;
@@ -201,14 +201,19 @@ function zeigeBildwerte(){
 /* ---------- Montierung bewegen, solange die Taste gehalten wird ---------- */
 /* Der Browser meldet sich alle 300 ms bei Waid. Bleibt das aus, hält Waid die Montierung an, siehe fahren.py. */
 const STUFEN=["GUIDE","CENTERING","FIND","MAX"],STUFENNAME=["Guiding","Zentrieren","Suchen","Schnell"];
+/* INDIGO meldet die Geschwindigkeit nicht. Die Werte stehen fest in indigo_mount_synscan.c: Vielfaches der Sterngeschwindigkeit (15″/s), bei Guiding 1× in Dec und 2× in RA. */
+const SYNSCAN=["1–2× · 15–30″/s","32× · 8′/s","100× · 25′/s","825× · 3,4°/s"];
+const stufenText=i=>STUFENNAME[i]+(/^Mount SynScan/.test(gewaehlt(MON,"FILTER_MOUNT_LIST")||"")?" "+SYNSCAN[i]:"");
 let fahrt=null;
-const fahrGrund=()=>!eig(MON,"MOUNT_MOTION_RA")||!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Keine Montierung":wert(MON,"MOUNT_PARK","PARKED")===true?"Geparkt":nimmtAuf()?"Gesperrt: Aufnahme läuft":busy(GUI)?"Gesperrt: Guiding läuft":solver()&&busy(solver())||busy(KAM)?"Gesperrt: INDIGO arbeitet":"";
+/* Beim Ziehen gilt die gewählte Stufe, bis INDIGO sie bestätigt haben kann. Sonst springen Regler und Text bei jeder Anzeige zurück. */
+let tempoWahl={bis:0};
+const fahrGrund=()=>MONT.text()?MONT.text():!eig(MON,"MOUNT_MOTION_RA")||!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Keine Montierung":wert(MON,"MOUNT_PARK","PARKED")===true?"Geparkt":nimmtAuf()?"Gesperrt: Aufnahme läuft":busy(GUI)?"Gesperrt: Guiding läuft":solver()&&busy(solver())||busy(KAM)?"Gesperrt: INDIGO arbeitet":"";
 function zeigeFahren(){
-  const g=fahrGrund(),r=$("#tempo"),i=STUFEN.indexOf(gewaehlt(MON,"MOUNT_SLEW_RATE"));
+  const g=fahrGrund(),r=$("#tempo"),ist=STUFEN.indexOf(gewaehlt(MON,"MOUNT_SLEW_RATE")),zieht=ist>=0&&Date.now()<tempoWahl.bis,i=zieht?tempoWahl.i:ist;
   if(g&&fahrt)fahrEnde();
   document.querySelectorAll("#fahren [data-richtung]").forEach(b=>{b.disabled=!!g});r.disabled=i<0||!!fahrt;
-  if(document.activeElement!==r||!r.dataset.zieht)r.value=Math.max(0,i);
-  $("#fahrtext").textContent=g||(i<0?"":STUFENNAME[i])}
+  if(!zieht)r.value=Math.max(0,i);
+  $("#fahrtext").textContent=!zieht&&g||(i<0?"":stufenText(i))}
 async function fahrMelden(f,an){
   if(PROBE){ws.fahre(f.richtung,an);return}
   const r=await fetch("/montierung/fahren",{method:"POST",keepalive:!an,headers:{"Content-Type":"application/json"},body:JSON.stringify({nr:f.nr,richtung:f.richtung,an})}),d=await r.json();
@@ -226,8 +231,10 @@ for(const t of["pointerup","pointercancel","lostpointercapture"])$("#fahren").ad
 $("#fahren").addEventListener("keydown",e=>{const b=e.target.closest("[data-richtung]");if(b&&(e.key===" "||e.key==="Enter")){e.preventDefault();if(!e.repeat)fahrStart(b)}});
 $("#fahren").addEventListener("keyup",fahrEnde);$("#fahren").addEventListener("focusout",fahrEnde);$("#fahren").addEventListener("contextmenu",e=>e.preventDefault());
 addEventListener("blur",fahrEnde);addEventListener("pagehide",fahrEnde);document.addEventListener("visibilitychange",fahrEnde);
-$("#tempo").oninput=e=>{e.target.dataset.zieht="1";$("#fahrtext").textContent=STUFENNAME[e.target.value]};
-$("#tempo").onchange=e=>{const s=STUFEN[e.target.value];tu(async()=>{try{await schalte(MON,"MOUNT_SLEW_RATE",s)}finally{delete e.target.dataset.zieht}})};
+$("#tempo").oninput=e=>{tempoWahl={i:Number(e.target.value),bis:Date.now()+10000};zeigeFahren()};
+$("#tempo").onchange=e=>{
+  const w=tempoWahl={i:Number(e.target.value),bis:Date.now()+3000};setTimeout(plane,3050);
+  tu(async()=>{try{await schalte(MON,"MOUNT_SLEW_RATE",STUFEN[w.i])}catch(x){w.bis=0;throw x}})};
 
 /* ---------- Fokussierer: jeder Druck fährt eine feste Schrittzahl, danach steht er von selbst ---------- */
 const FOKUSSCHRITTE=[1,5,10,25,50,100,250,500];
@@ -240,28 +247,28 @@ function zeigeFokus(){
   document.querySelectorAll("#fokuspad [data-fokus]").forEach(b=>{b.disabled=!!g||f||fokusLaeuft});
   $("#fokusstopp").disabled=!f||busy(KAM)==="FOCUSING"||nimmtAuf();r.value=fokusStufe();
   $("#fokuspos").textContent="Fokus "+(isNaN(pos)?"–":pos.toLocaleString("de-DE"));$("#fokustext").textContent=g||(f?"Fährt":n+(n===1?" Schritt":" Schritte"))}
-async function fokusFahre(richtung){
+async function fokusFahre(richtung,schritte=FOKUSSCHRITTE[fokusStufe()]){
   if(fokusLaeuft||fokusGrund()||fokusFaehrt())return;
   fokusLaeuft=true;plane();
   try{
     if(gewaehlt(KAM,"FOCUSER_DIRECTION")!==richtung)await schalte(KAM,"FOCUSER_DIRECTION",richtung);
     if(gewaehlt(KAM,"FOCUSER_DIRECTION")!==richtung)throw Error("INDIGO hat die Richtung des Fokussierers nicht übernommen.");
     if(fokusGrund())return;
-    await zahlSetzen(KAM,"FOCUSER_STEPS",{STEPS:FOKUSSCHRITTE[fokusStufe()]})}
+    await zahlSetzen(KAM,"FOCUSER_STEPS",{STEPS:schritte})}
   finally{fokusLaeuft=false;plane()}}
 $("#fokuspad").onclick=e=>{const b=e.target.closest("button");if(!b||b.disabled)return;tu(()=>b.id==="fokusstopp"?schalte(KAM,"FOCUSER_ABORT_MOTION","ABORT_MOTION"):fokusFahre(b.dataset.fokus))};
 $("#fokusstufe").oninput=e=>{merk("fokusstufe",e.target.value);zeigeFokus()};
 
 /* ---------- Tafel Anlage: bei den Geräten immer, bei der Aufnahme auf Wunsch ---------- */
 const anlageAn=()=>offen&&(schritt===1||schritt===6&&merk("anlage")==="an");
-const L={vor:null,last:NaN,um:0,grad:NaN,ram:NaN,knapp:false};
+const L={vor:null,last:NaN,um:0,grad:NaN,ram:NaN,knapp:false,wlan:undefined,ap:undefined};
 /* Gesamtlast, Temperatur und RAM des Rechners, auf dem Waid läuft. Ohne offene Tafel nur alle 30 s, für die Warnung. */
 async function holeRechner(){
   const alt=Date.now()-L.um;if(alt<(anlageAn()&&sichtbar()?2900:3e4))return;
   L.um=Date.now();let n;
-  if(PROBE)n={frei:0,gesamt:0,grad:51,ram:Q.get("stoerung")==="ram"?620:9700,ram_gesamt:11801};
+  if(PROBE)n={frei:0,gesamt:0,grad:51,ram:Q.get("stoerung")==="ram"?620:9700,ram_gesamt:11801,...{ohne:{},weg:{wlan:null,ap:null},schwach:{wlan:-79,ap:1}}[Q.get("wlan")]||{wlan:-58+Math.round(3*Math.random()),ap:2}};
   else try{const r=await fetch("/rechner");if(!r.ok)throw 0;n=await r.json()}catch(e){n={}}
-  const v=L.vor;L.vor=n.gesamt>=0?n:null;L.grad=n.grad??NaN;L.ram=n.ram??NaN;
+  const v=L.vor;L.vor=n.gesamt>=0?n:null;L.grad=n.grad??NaN;L.ram=n.ram??NaN;L.wlan=n.wlan;L.ap=n.ap;
   const grenze=Math.min(1024,n.ram_gesamt/10);L.knapp=L.ram<grenze*(L.knapp?1.2:1); // etwas Abstand, damit die Warnung nicht flackert
   if(PROBE)L.last=10+20*Math.random();
   else if(!v||!L.vor||alt>2e4||n.gesamt<v.gesamt){L.last=NaN;if(L.vor&&anlageAn())L.um=Date.now()-2e3}
@@ -275,7 +282,14 @@ function anlageWerte(){
     const i=Object.keys(G[KAM][p].items).find(k=>typeof G[KAM][p].items[k]==="number"),max=(hoechst[KAM+"/"+p]||{})[i];return z(n,p,i,v=>v===0?"aus":max>1&&max<=20?`${v} von ${max}`:komma(v,0))};
   return z("Kameratemperatur","CCD_TEMPERATURE","TEMPERATURE",v=>komma(v)+" °C")+z("Kühlleistung","CCD_COOLER_POWER","POWER",v=>wert(KAM,"CCD_COOLER","ON")===true?komma(v,0)+" %":"aus")+stufe("Fensterheizung",/HEATER|DEW/)+stufe("Lüfter",/(^|_)FAN(_|$)/)
     +z("Fokus-Position","FOCUSER_POSITION","POSITION",v=>v.toLocaleString("de-DE"))+z("Fokus-Temperatur","FOCUSER_TEMPERATURE","TEMPERATURE",v=>komma(v)+" °C")
-    +`<li><span class="z ${cpu}">${Zeichen[cpu]}</span>CPU-Last<b>${isNaN(L.last)?"–":komma(L.last,0)+" %"}</b></li>`+(isNaN(L.grad)?"":`<li><span class="z ${heiss}">${Zeichen[heiss]}</span>CPU-Temperatur<b>${komma(L.grad,0)} °C</b></li>`)+z("Freier Speicher","AGENT_IMAGER_DISK_USAGE","FREE",v=>komma(v/1024)+" GB",v=>v<500)}
+    +`<li><span class="z ${cpu}">${Zeichen[cpu]}</span>CPU-Last<b>${isNaN(L.last)?"–":komma(L.last,0)+" %"}</b></li>`+(isNaN(L.grad)?"":`<li><span class="z ${heiss}">${Zeichen[heiss]}</span>CPU-Temperatur<b>${komma(L.grad,0)} °C</b></li>`)+wlanWerte()+z("Freier Speicher"+SPEICHER.kurz(),"AGENT_IMAGER_DISK_USAGE","FREE",()=>komma(SPEICHER.frei()/1024)+" GB",()=>SPEICHER.frei()<500)}
+
+/* WLAN: die eigene Verbindung des Rechners ins Heimnetz und die Geräte an seinem Zugangspunkt. Ohne WLAN fehlen beide Zeilen. */
+function wlanWerte(){
+  if(L.wlan===undefined)return"";
+  const d=L.wlan,z=(s,n,t)=>`<li><span class="z ${s}">${Zeichen[s]}</span>${n}<b>${t}</b></li>`;
+  return z(d===null?"offen":d<-75?"warn":"ok","Heim-WLAN",d===null?"getrennt":(d>=-60?"sehr gut":d>=-67?"gut":d>=-75?"mäßig":"schwach")+` (${komma(d,0)} dBm)`)
+    +z(L.ap===null?"offen":"ok","Astro-AP",L.ap===null?"aus":L.ap===1?"1 Gerät":L.ap+" Geräte")}
 
 const anlageProblem=()=>L.knapp||anlageWerte().includes('class="z nein"');
 
@@ -292,7 +306,7 @@ function fortschritt(st){ // Wert, Text, Anteil, Farbe
 const gradMin=(v,a,b,plus)=>{const s=Math.round(Math.abs(v)*60);return(v<0?"−":plus)+String(Math.floor(s/60)).padStart(2,"0")+a+" "+String(s%60).padStart(2,"0")+b};
 function objektFeld(){
   const p=P(),da=p.ra!=null&&p.dec!=null;
-  if(nimmtAuf()&&!sequenz()&&!lights())return[0,"Objekt",wert(KAM,"CCD_LOCAL_MODE","OBJECT")||"Kalibrierbilder","ohne Ziel"];
+  if(kalSerie())return[0,"Objekt",wert(KAM,"CCD_LOCAL_MODE","OBJECT")||"Kalibrierbilder","ohne Ziel"];
   return[0,"Objekt",p.name||"Kein Ziel",da?gradMin(p.ra,"h","m","")+"  "+gradMin(p.dec,"°","′","+"):p.name?"ohne Koordinaten":"nicht geplant"]}
 /* Kamerawinkel im Status: was noch zu drehen ist, sobald das Ziel gelöst wurde. */
 function winkelFeld(){
@@ -306,7 +320,7 @@ function statusFelder(st){
   const f=[],p=fortschritt(st),ph=zahl(KAM,"AGENT_IMAGER_STATS","PHASE"),was=busy(KAM),t=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"),m=montierung();
   f.push(objektFeld());
   const n=zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")-(zahl(KAM,"AGENT_IMAGER_STATS","FRAME")||0)+1,offenZeit=zahl(SKR,"SEQUENCE_STATE","EXPOSURE_TOTAL")-zahl(SKR,"SEQUENCE_STATE","EXPOSURE"); // das laufende Bild zählt noch mit
-  f.push(sequenz()&&offenZeit>0?[6,"Session, noch",dauer(offenZeit),p[1],p[3]]:nimmtAuf()&&!sequenz()&&n>0?[6,"Bilder, noch",n+" von "+(zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")),p[1],p[3]]:[6,"Aufnahme",p[0],p[1],p[3]]);
+  f.push(sequenz()&&offenZeit>0?[6,"Session, noch",dauer(offenZeit),p[1],p[3]]:nimmtAuf()&&!sequenz()&&n>0?[6,(kalSerie()?bildart().n:"Bilder")+", noch",n+" von "+(zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")),p[1],p[3]]:[6,"Aufnahme",p[0],p[1],p[3]]);
   const rest=zahl(KAM,"AGENT_IMAGER_STATS","EXPOSURE"),kuehl=isNaN(t)?"":komma(t,rampeAktiv()?0:1)+" °C"+(rampeAktiv()?" · "+rampeRest():wert(KAM,"CCD_COOLER","ON")===true?", gekühlt":"");
   f.push([1,was&&was!=="FOCUSING"&&ph===3&&gewaehlt(KAM,"FILTER_CCD_LIST")?"Kamera, noch":"Kamera",!gewaehlt(KAM,"FILTER_CCD_LIST")?"Fehlt":was==="FOCUSING"?"Autofokus":was&&ph===3?Math.ceil(rest||0)+" s":was?BILDPHASE[ph]||"Läuft":st[1]==="nein"?"Prüfen":"Bereit",kuehl,gewaehlt(KAM,"FILTER_CCD_LIST")?"":"schlecht"]);
   const g=mittel(60),gp=zahl(GUI,STATS,"PHASE"),r=g&&bogen()&&pixel()>0?g.ges/pixel():0;
@@ -320,7 +334,7 @@ function statusFelder(st){
   f.push(isNaN(pos)?[2,"Fokus","Fehlt","kein Fokussierer","schlecht"]:[2,"Fokus",af?"um "+uhr(af.zeit):"Offen",af?isNaN(dt)?"Position "+pos:`seitdem ${dt>0?"+":""}${komma(dt)} °C`:"Position "+pos,af?Math.abs(dt)>2?"mittel":"gut":""]);
   const ganz=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE");
   f.sort((a,b)=>a[0]-b[0]);
-  return{f,anteil:p[2],einzel:nimmtAuf()&&ph===3&&ganz>0?Math.max(0,Math.min(1,1-rest/ganz)):0}}
+  return{f,anteil:p[2],einzel:nimmtAuf()&&ph===3&&ganz>0&&(!kalSerie()||gewaehlt(KAM,"CCD_FRAME_TYPE")==="DARK")?Math.max(0,Math.min(1,1-rest/ganz)):0}}
 /* Reicht der Platz nicht, wird die Schrift kleiner, damit keine Zahl abgeschnitten wird. */
 let gepasst="";
 const zuBreit=x=>{const r=document.createRange();r.selectNodeContents(x);return r.getBoundingClientRect().width>x.getBoundingClientRect().width-.1}; // scrollWidth rundet
@@ -341,31 +355,34 @@ function zeigeStatus(st){
 /* ---------- Bildseiten: das letzte Bild füllt den Bildschirm, alles andere liegt darüber ---------- */
 const mitBild=()=>schritt===6||schritt===2; // Autofokus und Aufnahme zeigen das Bild
 const bildmodus=mitBild;
+/* Bei Kalibrierbildern sind Guiding, Montierung, Slew und Fokussierer ohne Nutzen. Sie sind dann aus, die Auswahl im Menü bleibt für danach. */
+const OHNEHIMMEL=["guide","mount","fahren","fokus","kontrolle"], ohneHimmel=()=>schritt===6&&kalSerie();
 const klein=()=>(merk("klein")||"").split(",").filter(Boolean);
 function zeigeAnsicht(){
-  const an=bildmodus(),h=document.documentElement,zu=klein();
+  const an=bildmodus(),h=document.documentElement,kal=ohneHimmel(),zu=kal?[...klein(),"guide","mount"]:klein();
   if(h.classList.contains("vollbild")!==an){h.classList.toggle("vollbild",an);scrollTo(0,0)}
   h.classList.toggle("mit-af",schritt===2);for(const f of ["guide","mount","histo","stern","afkurve","reihe"])h.classList.toggle("klein-"+f,an&&zu.includes(f));
-  h.classList.toggle("mit-anlage",an&&anlageAn());h.classList.toggle("mit-geraete",schritt===1&&offen);h.classList.toggle("mit-verlauf",schritt===6&&merk("verlauf")==="an");h.classList.toggle("mit-fokus",an&&merk("fokus")==="an");h.classList.toggle("mit-fahren",an&&merk("fahren")==="an");if(!an||!offen)fahrEnde();if(!an)nurBild=false;h.classList.toggle("nurbild",nurBild);
+  h.classList.toggle("mit-anlage",an&&anlageAn());h.classList.toggle("mit-geraete",schritt===1&&offen);h.classList.toggle("mit-verlauf",schritt===6&&merk("verlauf")==="an");h.classList.toggle("mit-fokus",an&&!kal&&merk("fokus")==="an");h.classList.toggle("mit-fahren",an&&!kal&&merk("fahren")==="an");if(!an||!offen)fahrEnde();if(!an)nurBild=false;h.classList.toggle("nurbild",nurBild);
   zeigeEbenen()}
 /* Menü neben dem Burgermenü: was über dem Bild liegt, und die Nachtsicht. Es bleibt offen, damit man mehreres umschalten kann.
    Ein roter Punkt am Knopf meldet ein Problem in einer ausgeblendeten Ebene. */
 let ebenenAuf=false;
 function zeigeEbenen(){
   const zu=klein(),af=schritt===2,tafel=(k,n)=>[k,n,!zu.includes(k)],wahl=(k,n)=>[k,n,merk(k)==="an"],m=montierung();
-  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm")]),tafel("mount","Montierung"),wahl("fahren","Slew"),wahl("fokus","Fokussierer"),
+  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm"),[...wahl("kuehlung","Kühlung"),!eig(KAM,"CCD_COOLER")?"Kamera hat keine":nimmtAuf()?"erst nach der Aufnahme":"anstelle des Histogramms"],[...wahl("kontrolle","Bildkontrolle"),"anstelle des Histogramms"]]),tafel("mount","Montierung"),wahl("fahren","Slew"),wahl("fokus","Fokussierer"),
     ...(af?[]:[wahl("anlage","Anlage"),wahl("verlauf","Verlauf")]),["stretch","Bild strecken",stretchAn(),"ab dem nächsten Bild"]];
-  const lage=!offen?{}:{histo:gesaettigt()&&["schlecht","gesättigt"],guide:busy(GUI)&&(A.verloren?["schlecht","ohne Leitstern"]:guidet()&&["gut","aktiv"]),mount:m.folgt&&!m.park&&gewaehlt(MON,"FILTER_MOUNT_LIST")&&["gut","führt nach"],anlage:anlageProblem()&&["schlecht","meldet ein Problem"]};
+  const kal=ohneHimmel(),sperr=k=>kal&&OHNEHIMMEL.includes(k);if(kal)l.forEach(x=>{if(sperr(x[0])){x[2]=false;x[3]="bei Kalibrierbildern aus"}});
+  const lage=!offen?{}:{kuehlung:rampeAktiv()&&["gut",KU.s.art==="waermen"?"wärmt auf":"kühlt ab"],histo:gesaettigt()&&["schlecht","gesättigt"],guide:busy(GUI)&&(A.verloren?["schlecht","ohne Leitstern"]:guidet()&&["gut","aktiv"]),mount:m.folgt&&!m.park&&gewaehlt(MON,"FILTER_MOUNT_LIST")&&["gut","führt nach"],anlage:anlageProblem()&&["schlecht","meldet ein Problem"]};
   const zeile=(k,n,an,[farbe,text])=>`${bildchen(k)}<span>${n}${text?`<small class="${farbe}">${text}</small>`:""}</span><i aria-hidden="true">${an?"✓":""}</i>`;
-  setze($("#tafeln"),l.map(([k,n,an,t])=>`<button type="button" data-tafel="${k}" aria-pressed="${an}"${k==="stretch"&&!eig(KAM,"CCD_JPEG_SETTINGS")?" disabled":""}>${zeile(k,n,an,lage[k]||["",t||""])}</button>`).join(""));
+  setze($("#tafeln"),l.map(([k,n,an,t])=>`<button type="button" data-tafel="${k}" aria-pressed="${an}"${sperr(k)||k==="stretch"&&!eig(KAM,"CCD_JPEG_SETTINGS")?" disabled":""}>${zeile(k,n,an,!sperr(k)&&lage[k]||["",t||""])}</button>`).join(""));
   const nacht=document.documentElement.classList.contains("nacht"),b=$("#ebenenknopf");setze($("#nacht"),zeile("mond","Nachtsicht",nacht,["",""]));$("#nacht").setAttribute("aria-pressed",nacht);
-  $("#ebenenliste").hidden=!ebenenAuf;b.setAttribute("aria-expanded",ebenenAuf);b.classList.toggle("problem",l.some(([k,,an])=>!an&&lage[k]&&lage[k][0]==="schlecht"))}
+  $("#ebenenliste").hidden=!ebenenAuf;b.setAttribute("aria-expanded",ebenenAuf);b.classList.toggle("problem",l.some(([k,,an])=>!an&&!sperr(k)&&lage[k]&&lage[k][0]==="schlecht"))}
 $("#ebenenknopf").onclick=()=>{ebenenAuf=!ebenenAuf;zeigeEbenen()};
 document.addEventListener("pointerdown",e=>{if(ebenenAuf&&!e.target.closest("#ebenen")){ebenenAuf=false;zeigeEbenen()}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ebenenAuf){ebenenAuf=false;zeigeEbenen();$("#ebenenknopf").focus()}});
-$("#tafeln").onclick=e=>{const b=e.target.closest("[data-tafel]");if(!b)return;const f=b.dataset.tafel,w=klein();if(f==="stretch")return schalteStretch();if(["anlage","fahren","fokus","verlauf"].includes(f)){fahrEnde();merk(f,merk(f)==="an"?"aus":"an");return plane()}
+$("#tafeln").onclick=e=>{const b=e.target.closest("[data-tafel]");if(!b)return;const f=b.dataset.tafel,w=klein();if(f==="stretch")return schalteStretch();if(["anlage","fahren","fokus","verlauf","kuehlung","kontrolle"].includes(f)){fahrEnde();if(merk(f)!=="an"&&(f==="kuehlung"||f==="kontrolle"))merk(f==="kuehlung"?"kontrolle":"kuehlung","aus");merk(f,merk(f)==="an"?"aus":"an");return plane()}
   merk("klein",(w.includes(f)?w.filter(x=>x!==f):[...w,f]).join(","));plane()};
-const BILDCHEN={verlauf:'<path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/>',mond:'<path d="M20 14.5A8.5 8.5 0 119.5 4 7 7 0 0020 14.5z"/>',bild:'<path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9" r="1.5"/>',liste:'<path d="M3 4h7v16H3zM14 4h7v7h-7zM14 15h7v5h-7z"/>',ein:'<path d="M4 4v16M20 12H9M13 8l-4 4 4 4"/>',aus:'<path d="M4 4v16M9 12h11M16 8l4 4-4 4"/>',fahren:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',anlage:'<path d="M14 14.5V5a2.5 2.5 0 00-5 0v9.5a4.5 4.5 0 105 0zM11.5 9v8M17.5 6H21M17.5 10H21"/>',guide:'<circle cx="12" cy="12" r="9.5"/><path d="M16.5 7.5l-3.5 9-1.8-4-4-1.8z"/>',mount:'<path d="M5 9l11-6 3 5-11 6zM11 13l-5 9M12 13l5 9M12 13v5"/>',histo:'<path d="M2 21h20M5 21v-6M9 21V4M13 21V9M17 21v-7"/>',
+const BILDCHEN={kontrolle:'<path d="M9 3l1.8 5.2L16 10l-5.2 1.8L9 17l-1.8-5.2L2 10l5.2-1.8zM12 21l4-4 2.500 2L22 15"/>',kuehlung:'<path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17M9 3.5l3 3 3-3M9 20.5l3-3 3 3M3 11l4-1.5L6.2 5.3M21 13l-4 1.5.8 4.2M3 13l4 1.5-.8 4.2M21 11l-4-1.5.8-4.2"/>',verlauf:'<path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/>',mond:'<path d="M20 14.5A8.5 8.5 0 119.5 4 7 7 0 0020 14.5z"/>',bild:'<path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9" r="1.5"/>',liste:'<path d="M3 4h7v16H3zM14 4h7v7h-7zM14 15h7v5h-7z"/>',ein:'<path d="M4 4v16M20 12H9M13 8l-4 4 4 4"/>',aus:'<path d="M4 4v16M9 12h11M16 8l4 4-4 4"/>',fahren:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',anlage:'<path d="M14 14.5V5a2.5 2.5 0 00-5 0v9.5a4.5 4.5 0 105 0zM11.5 9v8M17.5 6H21M17.5 10H21"/>',guide:'<circle cx="12" cy="12" r="9.5"/><path d="M16.5 7.5l-3.5 9-1.8-4-4-1.8z"/>',mount:'<path d="M5 9l11-6 3 5-11 6zM11 13l-5 9M12 13l5 9M12 13v5"/>',histo:'<path d="M2 21h20M5 21v-6M9 21V4M13 21V9M17 21v-7"/>',
   stern:'<path d="M3 20h4c3 0 3-15 5-15s2 15 5 15h4"/><path d="M4 5h3M5.5 3.5v3M18 6h3M19.5 4.5v3"/>',afkurve:'<path d="M3 3v18h18M6 6c2 11 4 11 6 11s5 0 8-11"/>',reihe:'<path d="M2 7h5v10H2zM9.5 7h5v10h-5zM17 7h5v10h-5z"/>',
   stretch:'<circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 7h7M12 12h9M12 17h7"/>',
   fokus:'<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3.5"/>'};
@@ -387,11 +404,15 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&nurBild){nurBild=fa
 /* Rechts unten: vor der Aufnahme der Plan, während der Aufnahme der Fortschritt. */
 function laufWerte(){
   const p=P(),n=i=>zahl(KAM,"AGENT_IMAGER_STATS",i),f=filterJetzt(),o=[],sek=v=>komma(v,v<10&&v%1?1:0)+" s";
+  if(kalSerie()){const b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,r=n("EXPOSURE")||0,a=gewaehlt(KAM,"CCD_FRAME_TYPE");
+    o.push(zeile(`${n("FRAME")||0} von ${n("FRAMES")||0}`,"Bild"),zeile(KAL.sek(b)+(a==="DARK"&&n("PHASE")===3&&r>0?", noch "+Math.ceil(r)+" s":""),"Belichtung"));
+    if(b>=1)o.push(zeile(fortschritt([])[1].replace("fertig ","")+" Uhr","Fertig um"));
+    if(f&&a!=="DARK"&&a!=="BIAS")o.push(zeile(sicher(f),"Filter"));return o.join("")}
   if(nimmtAuf()&&!sequenz()){const b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,r=n("EXPOSURE")||0;
     o.push(zeile(`${n("FRAME")||0} von ${n("FRAMES")||0}`,"Bild"),zeile(sek(b)+(n("PHASE")===3&&r>0?", noch "+Math.ceil(r)+" s":""),"Belichtung"),zeile(fortschritt([])[1].replace("fertig ","")+" Uhr","Fertig um"))}
   else if(sequenz())o.push(zeile(fortschritt([])[0],"Sequenz"),zeile(fortschritt([])[1],"Voraussichtlich"));
   else if(p.weg&&p.weg!=="serie")o.push(zeile(sicher(p.weg),"Geplante Sequenz"));
-  else if(p.anzahl&&p.zeit)o.push(zeile(`${p.anzahl} × ${sek(p.zeit)}`,"Geplant"),zeile(dauer(p.anzahl*p.zeit),"Reine Belichtung"));
+  else if(p.anzahl&&p.zeit)o.push(zeile(`${p.anzahl} × ${sek(p.zeit)}`,"Geplant"),...(KAL.fertig()?[]:[zeile(dauer(p.anzahl*p.zeit),"Reine Belichtung")]));
   if(!nimmtAuf()&&!sequenz()&&p.start&&planStart()>Date.now()+6e4)o.push(zeile(p.start+" Uhr","Geplanter Start"));
   if(f)o.push(zeile(sicher(f),"Filter"));return o.join("")}
 

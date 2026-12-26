@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/* Gemeinsames der Seiten Session und Kalibrierbilder. Die Seite selbst liefert zeige(), geaendert() und bereit(). */
+/* Grundlagen der Session: Verbindung zu INDIGO, Stand auf dem Server, Prüfpunkte. session.js liefert zeige(), geaendert() und bereit(). */
 "use strict";
 const $=s=>document.querySelector(s), Q=new URLSearchParams(location.search), PROBE=Q.has("probe");
 const D=document.documentElement.dataset, HOST=Q.get("indigo")||(D.host||location.hostname)+":"+D.port;
@@ -46,6 +46,8 @@ const busy=g=>{const x=eig(g,"AGENT_START_PROCESS");return x&&x.state==="Busy"?(
 const sequenz=()=>{const x=eig(SKR,"SEQUENCE_STATE");return !!x&&x.state==="Busy"};
 const lights=()=>["LIGHT",undefined].includes(gewaehlt(KAM,"CCD_FRAME_TYPE"));
 const nimmtAuf=()=>["EXPOSURE","STREAMING"].includes(busy(KAM))||sequenz();
+/* Eine Serie Flats, Flatdarks, Darks oder Biases läuft. */
+const kalSerie=()=>nimmtAuf()&&!sequenz()&&!lights(), bildart=()=>KAL.ARTEN[gewaehlt(KAM,"CCD_FRAME_TYPE")]||{n:"Kalibrierbilder"};
 /* Schreibt und wartet, bis INDIGO geantwortet hat. */
 function schreibe(art,g,p,items){
   const x=eig(g,p);if(!offen||!x)return Promise.reject(Error(g+" bietet "+p+" nicht an."));
@@ -118,7 +120,7 @@ function pruefKamera(c,p,art="LIGHT"){
     const k=eig(KAM,"CCD_COOLER"),t=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE");
     if(k){
       if(!licht){ // Hier kein Knopf zum Kühlen: Er würde eine langsame Abkühlung überholen.
-        const wo="Auf der Seite Session kühlen oder die Konfiguration laden.";
+        const wo="Im Schritt Geräte kühlen oder die Konfiguration laden.";
         if(p.temp==null)k.items.ON?c.ok(`Kühlung läuft, Sensor ${komma(t)} °C`):c.warn("Kühlung ist aus","Darks und Biases müssen zur Temperatur der Lights passen.");
         else if(!k.items.ON)c[flat?"warn":"nein"]("Kühlung ist aus","Geplant sind "+komma(p.temp,0)+" °C. "+wo);
         else Math.abs(t-p.temp)<=.5?c.ok(`Sensor ${komma(t)} °C, wie geplant`):c[flat?"warn":"offen"](`Sensor ${komma(t)} °C, geplant ${komma(p.temp,0)} °C`,flat?"Bei kurzen Belichtungen nicht entscheidend.":"Warten, bis die Temperatur steht.");
@@ -130,8 +132,8 @@ function pruefKamera(c,p,art="LIGHT"){
       else Math.abs(t-p.temp)<=1?c.ok(`Sensor ${komma(t)} °C, Kühlleistung ${komma(zahl(KAM,"CCD_COOLER_POWER","POWER"),0)} %`):c.offen(`Sensor ${komma(t)} °C, Ziel ${komma(p.temp,0)} °C`,"Kühlt langsam, etwa 3 °C pro Minute.",kuehle,"Kühlen");
       const l=zahl(KAM,"CCD_X_CCD_FAN","FAN_SPEED");if(k.items.ON&&l===0)c.nein("Der Kameralüfter ist aus, obwohl gekühlt wird","",setzeZahl(KAM,"CCD_X_CCD_FAN",{FAN_SPEED:1}),"Einschalten");
     }
-    const frei=zahl(KAM,"AGENT_IMAGER_DISK_USAGE","FREE"),brauch=b*h*2*(p.anzahl||0)/1048576;
-    if(zahl(KAM,"AGENT_IMAGER_DISK_USAGE","TOTAL")>0)frei>brauch*1.1+500?c.ok(`Speicher frei: ${komma(frei/1024,0)} GB, nötig etwa ${komma(brauch/1024)} GB`):c.nein(`Speicher frei: ${komma(frei/1024)} GB, nötig etwa ${komma(brauch/1024)} GB`,"Alte Bilder auslagern.");
+    const frei=SPEICHER.frei(),ort=SPEICHER.name(),wo=ort?`${ort}, frei`:"Speicher frei",wechsel=ort?SPEICHER.oeffne:undefined,brauch=b*h*2*(p.anzahl||0)/1048576;
+    if(zahl(KAM,"AGENT_IMAGER_DISK_USAGE","TOTAL")>0)frei>brauch*1.1+500?c.ok(`${wo}: ${komma(frei/1024,0)} GB, nötig etwa ${komma(brauch/1024)} GB`,"",wechsel,"Wechseln"):c.nein(`${wo}: ${komma(frei/1024)} GB, nötig etwa ${komma(brauch/1024)} GB`,"Alte Bilder auslagern oder das Speicherziel wechseln.",wechsel,"Wechseln");
     else c.nein("Kein Speicherort für Bilder","Im Imager Agent den Ordner prüfen.");
     const br=zahl(KAM,"CCD_LENS","FOCAL_LENGTH");if(licht&&!isNaN(br))br>0?c.ok("Brennweite "+komma(br*10,0)+" mm, "+komma(pixel(),2)+"″ je Pixel"):c.warn("Keine Brennweite eingetragen","Im Lens Profile der Kamera ergänzen.");
   }

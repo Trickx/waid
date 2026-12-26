@@ -42,6 +42,7 @@ class Mitschrift:
         self.verbunden, self.laeuft, self.unterbrochen, self.nr = False, False, False, 0
         self.proben, self.key, self.ziel, self.angekuendigt = [], None, None, 0.0
         self.merke, self.aus = None, threading.Event()
+        self.mithoerer = None  # hört auf derselben Verbindung mit: Eigenschaften und Funktion
         try:
             with open(_merkdatei(), encoding="utf-8") as f:
                 self.zurueck = {k: float(v) for k, v in json.load(f).items()}
@@ -91,10 +92,15 @@ class Mitschrift:
                         for name in NAMEN:  # was es noch nicht gab, kann inzwischen da sein
                             if name == PROZESS or (KAMERA, name) not in ind.werte:
                                 ind._sende({"getProperties": {"version": 512, "client": "Waid", "device": KAMERA, "name": name}})
+                        for g, name in self.mithoerer[0] if self.mithoerer else ():
+                            if (g, name) not in ind.werte:
+                                ind._sende({"getProperties": {"version": 512, "client": "Waid", "device": g, "name": name}})
                     ind._lies(FRAGEN / 4, FRAGEN / 4, lambda: False)
                     with self.schloss:
                         self.verbunden = (KAMERA, PROZESS) in ind.werte
                         self._stelle_zurueck(ind)
+                    if self.mithoerer:
+                        self.mithoerer[1](ind)
             except telescopius.Fehler:
                 pass
             except Exception as e:  # noqa: BLE001  der Mitschreiber darf nicht für immer verstummen

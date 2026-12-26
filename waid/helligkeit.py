@@ -81,8 +81,8 @@ def fits_kopf(daten):
     raise telescopius.Fehler("Der FITS-Kopf ist unvollständig.")
 
 
-def statistik(daten):
-    """Min, Max, Mittel, Median und Anteil gesättigter Pixel in Prozent je Farbe aus einem FITS- oder RAW-Bild, in Zählwerten der Kamera."""
+def pixel(daten):
+    """Liest ein FITS- oder RAW-Bild. „null“ ist auf jeden Wert zu addieren, damit Zählwerte der Kamera herauskommen."""
     tief, muster, ab, null = 1, "", 12, 0
     if daten[:6] == b"SIMPLE":
         k, ab = fits_kopf(daten)
@@ -109,17 +109,24 @@ def statistik(daten):
     a.frombytes(memoryview(daten)[ab:ab + n * a.itemsize])
     if tauschen and a.itemsize > 1:
         a.byteswap()
+    return {"a": a, "breite": breite, "hoehe": hoehe, "tief": tief, "muster": muster if len(muster) == 4 and set(muster) == set("RGB") else "",
+            "null": null, "voll": {"B": 255, "h": 32767, "H": 65535}[typ], "verschachtelt": verschachtelt}
+
+
+def statistik(daten):
+    """Min, Max, Mittel, Median und Anteil gesättigter Pixel in Prozent je Farbe aus einem FITS- oder RAW-Bild, in Zählwerten der Kamera."""
+    p = pixel(daten)
+    a, breite, hoehe, tief, muster, null, voll, verschachtelt = (p[k] for k in ("a", "breite", "hoehe", "tief", "muster", "null", "voll", "verschachtelt"))
     # Je Farbe: Liste aus (erste Zeile, Zeilenschritt, Anfang in der Zeile, Schritt)
     if tief == 3:
         teile = {f: [(0, 1, i, 3)] if verschachtelt else [(i * hoehe, 1, 0, 1)] for i, f in enumerate("RGB")}
-    elif len(muster) == 4 and set(muster) == set("RGB"):
+    elif muster:
         teile = {f: [(i // 2, 2, i % 2, 2) for i in range(4) if muster[i] == f] for f in "RGB"}
     else:
         teile = {"": [(0, 1, 0, 1)]}
-    voll = {"B": 255, "h": 32767, "H": 65535}[typ]
     laenge, erg = breite * (3 if verschachtelt else 1), []
     for f, stuecke in teile.items():
-        klein, gross, probe, satt, zahl = [], [], array(typ), 0, 0
+        klein, gross, probe, satt, zahl = [], [], array(a.typecode), 0, 0
         for anfang, dz, h, dx in stuecke:
             for i, z in enumerate(range(anfang, anfang // hoehe * hoehe + hoehe, dz)):
                 reihe = a[z * laenge + h:(z + 1) * laenge:dx]

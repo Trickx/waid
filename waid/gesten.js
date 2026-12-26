@@ -30,7 +30,7 @@
   const TAFEL={guide:"guide",histofeld:"histo",montierung:"mount",sternfeld:"stern",afkurve:"afkurve"};
   document.addEventListener("pointerdown",e=>{
     wisch=null;if(e.pointerType!=="touch"||!e.isPrimary||e.clientX<30||e.clientX>innerWidth-30||s>1||document.querySelector("dialog[open]"))return;
-    if(e.target.closest("input,select,textarea,.halten,#menue,#ebenen,#fahren,#fokuspad,#reihe,#kuehlfeld,#winkelfeld")||e.target.closest("#mount")&&$("#mount .schloss.offen"))return;
+    if(e.target.closest("input,select,textarea,.halten,#menue,#ebenen,#fahren,#fokuspad,#reihe,#kuehlfeld,#kontrollwerte,#winkelfeld")||e.target.closest("#mount")&&$("#mount .schloss.offen"))return;
     const t=bildmodus()?e.target.closest(Object.keys(TAFEL).map(k=>"#"+k).join()):null;
     if(t||(bildmodus()?imBild(e)||!e.target.closest(UEBERBILD):e.target.closest("main>section")))wisch={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,tafel:t}});
   document.addEventListener("pointercancel",()=>{wisch=null});

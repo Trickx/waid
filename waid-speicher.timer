@@ -1,0 +1,10 @@
+[Unit]
+Description=Waid Protokolle auf das Speicherziel kopieren
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+Unit=waid-speicher@logs.service
+
+[Install]
+WantedBy=timers.target

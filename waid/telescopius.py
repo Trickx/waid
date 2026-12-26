@@ -4,15 +4,12 @@
 Geschrieben werden nur zwei Dinge: das Ziel des Solvers und der Text einer gespeicherten Sequenz.
 Beides löst keine Bewegung aus. Nur Python-Standardbibliothek.
 """
-import html
 import json
 import math
 import os
 import re
 import socket
 import time
-
-from seite import seite
 
 INDIGO = (os.environ.get("INDIGO_HOST", "127.0.0.1"), int(os.environ.get("INDIGO_PORT", "7624")))
 SICHERUNG = os.environ.get("STATE_DIRECTORY") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sicherung")
@@ -157,17 +154,6 @@ class Indigo:
         return eintrag["items"]
 
 
-def grad(wert, einheit, vorzeichen=False):
-    z = "−" if wert < 0 else ("+" if vorzeichen else "")
-    s = round(abs(wert) * 3600)
-    u = ("h", "m", "s") if einheit == "h" else ("°", "′", "″")
-    return f"{z}{s // 3600:02d}{u[0]} {s // 60 % 60:02d}{u[1]} {s % 60:02d}{u[2]}"
-
-
-def komma(wert):
-    return f"{wert:.1f}".replace(".", ",")
-
-
 def dezimal(wert, stellen=6):
     # A1 liest nur schlichte Dezimalzahlen, keine Exponenten.
     t = f"{wert:.{stellen}f}".rstrip("0").rstrip(".")
@@ -196,16 +182,11 @@ def dateiname(name):
     return re.sub(r"\s+", "_", re.sub(r'[\\/:*?"<>|%\']', " ", name).strip()) or "Ziel"
 
 
-def restwinkel(soll, ist):
-    """Kleinste Änderung des Winkels. 180° zählen als gleich, der Ausschnitt ist derselbe."""
-    return (soll - ist + 90) % 180 - 90
-
-
 def lage(ind):
     """Fasst zusammen, was die Seite über INDIGO wissen muss."""
     w = ind.werte
     solver = next((s for s in SOLVER if (s, ZIEL_EIGENSCHAFT) in w), None)
-    erg = {"solver": solver, "winkel": None, "ziel": None, "stellen": [], "sperre": None}
+    erg = {"solver": solver, "stellen": [], "sperre": None}
     guiding = w.get((GUIDER, "AGENT_GUIDER_SETTINGS"), {}).get("items", {})
     erg["dithern"] = (float(guiding.get("DITHERING_MAX_AMOUNT") or 1), float(guiding.get("DITHERING_SETTLE_TIME_LIMIT") or 60))
     if (SCRIPTING, "AGENT_SCRIPTING_ADD_SCRIPT") not in w:
@@ -218,11 +199,6 @@ def lage(ind):
         epoche = w.get((solver, "AGENT_PLATESOLVER_HINTS"), {}).get("items", {}).get("EPOCH")
         if epoche is not None and float(epoche) != 2000:
             erg["sperre"] = f"Der {solver} rechnet nicht in J2000. Bitte dort bei den Hints die Epoche auf 2000 stellen."
-        ziel = w[(solver, ZIEL_EIGENSCHAFT)]["items"]
-        erg["ziel"] = (float(ziel.get("RA") or 0), float(ziel.get("DEC") or 0))
-        wcs = w.get((solver, "AGENT_PLATESOLVER_WCS"))
-        if wcs and wcs["state"] == "Ok" and float(wcs["items"].get("WIDTH") or 0) > 0:
-            erg["winkel"] = float(wcs["items"].get("ANGLE") or 0) % 360
     for (geraet, name), p in sorted(w.items(), key=lambda x: str(x[0])):
         if geraet != SCRIPTING or not SKRIPT.match(name or ""):
             continue
@@ -284,7 +260,7 @@ def uebernimm(ziel, wahl, mit_name, dither=0):
         if wahl != "nur-solver":
             stelle = next((s for s in l["stellen"] if s["id"] == wahl), None)
             if stelle is None:
-                raise Fehler("Die Sequenz wurde inzwischen geändert. Bitte die Seite neu laden.")
+                raise Fehler("Die Sequenz wurde inzwischen geändert. Bitte neu laden.")
         elif not l["solver"]:
             raise Fehler("Auf dem INDIGO-Server ist kein Solver geladen.")
         getan = []
@@ -305,71 +281,11 @@ def uebernimm(ziel, wahl, mit_name, dither=0):
         return getan
 
 
-def winkel_block(ziel, winkel):
-    if ziel["pa"] is None:
-        return ""
-    return (f'<h2>Kamerawinkel</h2><div id="w" data-soll="{ziel["pa"] % 360:.2f}">{winkel_text(ziel["pa"], winkel)}</div>'
-            '<script>const w=document.getElementById("w");setInterval(async()=>{if(document.hidden)return;'
-            'try{const r=await fetch("/telescopius/winkel?soll="+w.dataset.soll);if(r.ok)w.innerHTML=await r.text()}catch{}},5000)</script>')
-
-
-def winkel_text(soll, ist):
-    if ist is None:
-        return (f'<div class="gross">Soll {komma(soll % 180)}°</div><small>Noch kein gelöstes Bild. '
-                "Nach dem ersten Plate Solving steht hier, wie weit du drehen musst.</small>")
-    rest = restwinkel(soll, ist)
-    if abs(rest) <= 1:
-        gross = "Passt"
-    else:
-        gross = f"Noch {komma(abs(rest))}° drehen"
-    richtung = "" if abs(rest) <= 1 else f" Der Winkel muss {'größer' if rest > 0 else 'kleiner'} werden."
-    return (f'<div class="gross">{gross}</div><small>Soll {komma(soll % 180)}°, zuletzt gelöst {komma(ist % 180)}°.{richtung} '
-            "180° Unterschied sind schon herausgerechnet.</small>")
-
-
-def koord_zeile(ra, dec):
-    return f"RA {grad(ra, 'h')}, Dec {grad(dec, '°', True)}"
-
-
-def ziel_seite(ziel, dither=1):
-    e = html.escape
-    kopf = (f"<h1>{e(ziel['name'])}</h1><dl><dt>RA</dt><dd>{grad(ziel['ra'], 'h')}</dd>"
-            f"<dt>Dec</dt><dd>{grad(ziel['dec'], '°', True)}</dd>"
-            + (f"<dt>Winkel</dt><dd>{komma(ziel['pa'] % 360)}°</dd>" if ziel["pa"] is not None else "")
-            + "<dt>Epoche</dt><dd>J2000</dd></dl>")
-    try:
-        with Indigo() as ind:
-            ind.lade()
-            l = lage(ind)
-    except Fehler as f:
-        return seite(ziel["name"], kopf + f'<p class="hinweis">{e(str(f))}</p>')
-    if l["sperre"]:
-        return seite(ziel["name"], kopf + f'<p class="hinweis">{e(l["sperre"])}</p>' + winkel_block(ziel, l["winkel"]))
-    wahl, erste = "", True
-    for s in l["stellen"]:
-        zusatz = f", Ziel {s['nr']} von {s['anzahl']}" if s["anzahl"] > 1 else ""
-        wahl += (f'<label><input type="radio" name="wahl" value="{e(s["id"])}"{" checked" if erste else ""}>'
-                 f"<span>Sequenz „{e(s['titel'])}“{zusatz}<small>Bisher {koord_zeile(*s['koord'])}{', auch in der Höhenprüfung' if s['hoehe'] else ''}</small></span></label>")
-        erste = False
-    if l["solver"]:
-        wahl += (f'<label><input type="radio" name="wahl" value="nur-solver"{" checked" if erste else ""}>'
-                 "<span>Nur Solver-Ziel<small>Für Precise goto von Hand</small></span></label>")
-    if not wahl:
-        return seite(ziel["name"], kopf + '<p class="hinweis">Es gibt weder einen Solver noch eine Sequenz mit '
-                     "Precise goto oder Slew.</p>")
-    if any(s["objekt"] and s["anzahl"] == 1 for s in l["stellen"]):
-        wahl += ('<label><input type="checkbox" name="objekt" value="1" checked><span>Objektnamen der Sequenz auf '
-                 f"„{e(dateiname(ziel['name']))}“ setzen<small>Steht dann in den Dateinamen</small></span></label>")
-    ohne = [s["titel"] for s in l["stellen"] if s["dithern"]]
-    if ohne:
-        takt = "nach jedem Bild" if dither < 2 else f"nach jedem {dither}. Bild"
-        wahl += (f'<label><input type="checkbox" name="dithern" value="1"{" checked" if dither > 0 else ""}><span>Dithering in der Sequenz '
-                 f"einschalten, {takt}<small>Fehlt bisher in „{e('“, „'.join(dict.fromkeys(ohne)))}“</small></span></label>")
-    if not l["stellen"]:
-        wahl += ('<p class="hinweis">Keine Sequenz enthält den Baustein Precise goto oder Slew. '
-                 "Lege ihn in A1 an und lade diese Seite neu.</p>")
-    versteckt = "".join(f'<input type="hidden" name="{k}" value="{e(str(ziel[k]))}">'
-                        for k in ("name", "ra", "dec", "pa") if ziel[k] is not None)
-    return seite(ziel["name"], kopf + f'<form method="post" action="/telescopius/uebernehmen"><h2>Übernehmen in</h2>{wahl}{versteckt}'
-                 "<button>Übernehmen</button></form><small>Die Montierung bewegt sich dabei nicht. "
-                 "Sie fährt erst, wenn du die Sequenz startest.</small>" + winkel_block(ziel, l["winkel"]))
+def ziel_daten(ziel, dither=1):
+    """Was das Fenster in der Session zeigt: wohin sich das Ziel übernehmen lässt. Schreibt nichts."""
+    with Indigo() as ind:
+        ind.lade()
+        l = lage(ind)
+    felder = ("id", "titel", "nr", "anzahl", "objekt", "hoehe", "dithern")
+    return {"solver": l["solver"], "sperre": l["sperre"], "dither": dither, "datei": dateiname(ziel),
+            "stellen": [{**{k: s[k] for k in felder}, "ra": s["koord"][0], "dec": s["koord"][1]} for s in l["stellen"]]}

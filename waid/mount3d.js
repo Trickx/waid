@@ -296,7 +296,7 @@ export class MountView {
     const phi = (lat ?? 51) * DEG;
     const h = known ? ha * 15 * DEG : -90 * DEG; // park: pointing at the pole, counterweight down
     const d = known ? dec * DEG : 90 * DEG;
-    const side = pier === "East" ? -1 : 1;
+    const side = known && pier === "East" ? -1 : 1; // the park pose is the same on both sides
 
     const P = new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi)); // polar axis (up = north celestial pole)
     const X = new THREE.Vector3(0, Math.cos(phi), Math.sin(phi));  // equator on the meridian

@@ -47,6 +47,7 @@
   <div id="aufnahme" hidden>
     <figure id="bild"><div id="hintergrund" class="rot"><img id="foto" alt="Letztes Bild, automatisch gestreckt" hidden><svg id="marken" preserveAspectRatio="xMidYMid meet" aria-hidden="true" hidden></svg></div><button id="zoomwert" title="Ganzes Bild zeigen" aria-label="Ganzes Bild zeigen" hidden></button><div id="histofeld" class="tafel"><div class="kopf"><h3>Histogramm</h3><span id="histotext"></span></div>
       <div id="histobild"><div><div id="histobox" class="rot"><img id="histo" alt="Histogramm des letzten Bildes, Anzahl der Pixel logarithmisch" hidden><span id="histoleer"></span></div><div id="histoachse" title="Helligkeit im Rohbild, 100 % ist ausgebrannt"><span>0</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div></div><table id="bildwerte" title="Zählwerte der Kamera. Min und Max über alle Pixel, INDIGO A1 kann davon abweichen"></table></div></div></figure>
+    <div id="kontrollfeld" class="tafel" hidden><div class="kopf"><h3>Bildkontrolle</h3><span id="kontrolltext"></span></div><p id="kontrollleer"></p><div id="kontrollwerte"><div><p></p><svg role="img"></svg></div><div><p></p><svg role="img"></svg></div><div><p></p><svg role="img"></svg></div></div></div>
     <div id="sternfeld" class="tafel"><div id="sternbild" class="rot"><img id="stern" alt="Ausgewerteter Stern, vergrößert" hidden><span id="sternleer"></span><svg id="profil" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Helligkeit quer durch den Stern"></svg></div>
       <div class="kopf"><h3 id="sterntitel">Stern</h3><label><span class="lang">Belichtung</span><select id="afzeit" aria-label="Belichtung für den Autofokus"><option value="1">1 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label></div><div id="afwerte" class="werte"></div></div>
     <div id="reihe" class="tafel" role="group" aria-label="Stern je Fokusposition"></div>
@@ -55,7 +56,7 @@
       <div id="gwerte" class="werte"></div><svg id="kurve" role="img" aria-label="Verlauf der Abweichung in RA und Dec"></svg><p id="kurvetext"></p></div>
     <figure id="montierung" class="tafel"><div id="mount" class="rot"></div><div id="meridian" class="werte"></div><p id="mounttext"></p></figure>
     <div id="fokuspad" class="tasten tafel" role="group" aria-label="Fokussierer bewegen"><b id="fokuspos"></b><button data-fokus="MOVE_INWARD" style="grid-area:w" aria-label="Fokussierer hinein"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l14-8v16z"/></svg>Rein</button><button data-fokus="MOVE_OUTWARD" style="grid-area:o" aria-label="Fokussierer heraus">Raus<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12L5 4v16z"/></svg></button><button id="fokusstopp" style="grid-area:s">Stopp</button><label><span aria-hidden="true">🐢</span><input type="range" id="fokusstufe" min="0" max="7" step="1" aria-label="Schrittweite"><span aria-hidden="true">🐇</span></label><small id="fokustext"></small></div>
-    <div id="fahren" class="tasten tafel" role="group" aria-label="Slew, Montierung bewegen"><h3>Slew</h3><button data-richtung="N" style="grid-area:n" aria-label="Nach Norden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l8 14H4z"/></svg>N</button><button data-richtung="W" style="grid-area:w" aria-label="Nach Westen fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l14-8v16z"/></svg>W</button><button data-richtung="O" style="grid-area:o" aria-label="Nach Osten fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12L5 4v16z"/></svg>O</button><button data-richtung="S" style="grid-area:s" aria-label="Nach Süden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19L4 5h16z"/></svg>S</button><label><span aria-hidden="true">🐢</span><input type="range" id="tempo" min="0" max="3" step="1" aria-label="Geschwindigkeit"><span aria-hidden="true">🐇</span></label><small id="fahrtext"></small></div>
+    <div id="fahren" class="tasten tafel" role="group" aria-label="Slew, Montierung bewegen"><h3>Slew</h3><button data-richtung="N" style="grid-area:n" aria-label="Nach Norden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l8 14H4z"/></svg>N</button><button data-richtung="W" style="grid-area:w" aria-label="Nach Westen fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l14-8v16z"/></svg>W</button><button data-richtung="O" style="grid-area:o" aria-label="Nach Osten fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12L5 4v16z"/></svg>O</button><button data-richtung="S" style="grid-area:s" aria-label="Nach Süden fahren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19L4 5h16z"/></svg>S</button><button id="montauf" aria-label="Home und Parken" title="Home und Parken"><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M6 9v11h12V9"/></svg></button><button data-mont="STOPP" aria-label="Fahrt stoppen" title="Fahrt stoppen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button><label><span aria-hidden="true">🐢</span><input type="range" id="tempo" min="0" max="3" step="1" aria-label="Geschwindigkeit"><span aria-hidden="true">🐇</span></label><small id="fahrtext"></small></div>
   </div>
   <div id="kuehlfeld" hidden><div class="kopf"><h3>Kühlung</h3><span id="kuehltext" role="status"></span><button id="kuehlknopf"></button></div><svg id="kuehlkurve" role="img"></svg><p id="kuehllegende"></p></div>
   <div id="anlage"><h3>Anlage</h3><ul id="anlagewerte"></ul></div></div>
@@ -68,14 +69,50 @@
   <div id="warnbox" hidden><h3>Bisherige Warnungen</h3><ul id="warnungen" class="log"></ul></div>
   <div id="logbox" hidden><h3>Meldungen von INDIGO</h3><ul id="log" class="log"></ul></div></div>
 </section></main>
+<dialog id="kalib" class="popup" aria-labelledby="kaltitel"><h2 id="kaltitel">Kalibrierbilder</h2>
+  <div id="kalarten" role="group" aria-label="Bildart"></div>
+  <section><p id="kalfehler" class="problem" role="alert" hidden></p><p id="kaltext"></p>
+  <form id="kalform" autocomplete="off">
+    <label data-nur="FLAT DARKFLAT">Filter<select name="filter"></select></label>
+    <label>Anzahl<input name="anzahl" inputmode="numeric"></label>
+    <label data-nur="DARK DARKFLAT">Belichtung in Sekunden<input name="zeit" inputmode="decimal"></label>
+    <label data-nur="FLAT">Helligkeit im Histogramm<select name="ziel"><option value="30">30 %</option><option value="40">40 %</option><option value="50">50 %</option></select></label>
+  </form>
+  <article id="kallive"></article>
+  <ul id="kalpunkte" class="liste"></ul>
+  <details id="kalgut"><summary></summary><ul id="kalgutliste" class="liste"></ul></details></section>
+  <div id="kalknoepfe" class="knoepfe"></div></dialog>
+<dialog id="zielfenster" class="popup" aria-labelledby="zieltitel"><h2 id="zieltitel"></h2>
+  <section><p id="zielfehler" class="problem" role="alert" hidden></p><form id="zielinhalt"></form></section>
+  <div id="zielknoepfe" class="knoepfe"></div></dialog>
+<dialog id="speicherfenster" class="popup" aria-labelledby="speichertitel"><h2 id="speichertitel">Speicherziel</h2>
+  <section><p id="speicherfehler" class="problem" role="alert" hidden></p><form id="speicherziele"></form></section>
+  <p id="speicherhinweis" role="status"></p><div id="speicherknoepfe" class="knoepfe"></div></dialog>
+<dialog id="mitfenster" class="popup" aria-labelledby="mittitel"><h2 id="mittitel">Mitteilungen</h2>
+  <section><p id="mitfehler" class="problem" role="alert" hidden></p><form id="mitform" autocomplete="off"></form></section>
+  <p id="mithinweis" role="status"></p><div class="knoepfe"><button type="button" data-mt="zu">Schließen</button><button type="button" data-mt="test">Testnachricht</button><button type="button" data-mt="sichern" class="haupt">Speichern</button></div></dialog>
+<dialog id="montfenster" class="popup" aria-labelledby="monttitel"><h2 id="monttitel">Montierung</h2>
+  <section><p id="montfehler" class="problem" role="alert" hidden></p><div id="monttun"></div><label>Home-Position<select id="montart"></select></label></section>
+  <p id="monthinweis" role="status"></p><div class="knoepfe"><button type="button" id="montzu">Schließen</button><button type="button" data-mont="STOPP">Stopp</button></div></dialog>
+<dialog id="maskfenster" class="popup" aria-labelledby="masktitel"><h2 id="masktitel">Fokus mit Maske prüfen</h2>
+  <section><p id="maskfehler" class="problem" role="alert" hidden></p><div id="maskinhalt"><div id="maskfeld" class="rot"><canvas id="maskbild" role="img" aria-label="Stern mit den Linien der Bahtinov-Maske"></canvas><svg id="masklinien" aria-hidden="true"></svg><span>Noch kein Bild</span></div>
+    <div><div id="maskwerte" class="werte"></div><label>Belichtung<select id="maskzeit"></select></label></div></div><p id="maskzeile"><span id="maskspiel"></span><button type="button" id="maskeintrag">In INDIGO eintragen</button></p></section>
+  <p id="maskhinweis" role="status"></p><div class="knoepfe"><button type="button" id="maskzu">Schließen</button><button type="button" id="masklern">Einmessen</button><button type="button" id="maskkorr">Korrigieren</button><button type="button" id="maskmess" class="haupt">Messen</button></div></dialog>
 <dialog id="frage"><h2></h2><p></p><div><button id="nein">Zurück</button><button id="ja" class="haupt"></button></div></dialog>
 <script src="/gemeinsam.js"></script>
 <script src="/aufnahme.js"></script>
 <script src="/fokus.js"></script>
 <script src="/kuehlung.js"></script>
+<script src="/bildkontrolle.js"></script>
 <script src="/winkel.js"></script>
 <script src="/polar.js"></script>
 <script src="/ablauf.js"></script>
+<script src="/kalibrierung.js"></script>
+<script src="/ziel.js"></script>
+<script src="/montierung.js"></script>
+<script src="/maske.js"></script>
+<script src="/speicher.js"></script>
+<script src="/mitteilungen.js"></script>
 <script src="/session.js"></script>
 <script src="/gesten.js"></script>
 </body>

@@ -7,8 +7,8 @@ class Probe{
     const PL="Platesolver Agent",lst=()=>sternzeit(Date.now(),10);
     this.e={};const d=(g,n,art,i,s="Ok")=>{(this.e[g]=this.e[g]||{})[n]={art,s,i}};
     d(MON,"MOUNT_GEOGRAPHIC_COORDINATES","Number",{LATITUDE:50,LONGITUDE:10});d(MON,"MOUNT_LST_TIME","Number",{TIME:0});
-    d(MON,"FILTER_MOUNT_LIST","Switch",{NONE:false,Montierung:true});d(MON,"MOUNT_INFO","Text",{MODEL:"EQ6-R Pro"});d(MON,"MOUNT_PARK","Switch",{PARKED:true,UNPARKED:false});
-    d(MON,"MOUNT_TRACKING","Switch",{ON:false,OFF:true});d(MON,"MOUNT_TRACK_RATE","Switch",{SIDEREAL:true,LUNAR:false});d(MON,"AGENT_START_PROCESS","Switch",{PARK:false,UNPARK:false});
+    d(MON,"FILTER_MOUNT_LIST","Switch",{NONE:false,"Mount SynScan":true});d(MON,"MOUNT_INFO","Text",{MODEL:"EQ6-R Pro"});d(MON,"MOUNT_PARK","Switch",{PARKED:true,UNPARKED:false});
+    d(MON,"MOUNT_TRACKING","Switch",{ON:false,OFF:true});d(MON,"MOUNT_TRACK_RATE","Switch",{SIDEREAL:true,LUNAR:false});d(MON,"AGENT_START_PROCESS","Switch",{PARK:false,UNPARK:false,HOME:false});d(MON,"MOUNT_HOME","Switch",{HOME:false});d(MON,"MOUNT_HOME_POSITION","Number",{HA:6,DEC:90});d(MON,"MOUNT_PARK_POSITION","Number",{HA:6,DEC:90});d(MON,"MOUNT_ABORT_MOTION","Switch",{ABORT_MOTION:false});d(MON,"AGENT_ABORT_PROCESS","Switch",{ABORT:false});
     d(KAM,"FILTER_CCD_LIST","Switch",{NONE:false,Hauptkamera:true});d(KAM,"FILTER_FOCUSER_LIST","Switch",{NONE:false,EAF:true});d(KAM,"FILTER_RELATED_AGENT_LIST","Switch",{[GUI]:true,[MON]:true,[PL]:true});
     d(KAM,"CCD_FRAME_TYPE","Switch",{LIGHT:false,BIAS:false,DARK:false,FLAT:true,DARKFLAT:false});d(KAM,"CCD_UPLOAD_MODE","Switch",{CLIENT:true,LOCAL:false,BOTH:false});d(KAM,"CCD_IMAGE_FORMAT","Switch",{FITS:true,JPEG:false});
     d(KAM,"CCD_FRAME","Number",{LEFT:0,TOP:0,WIDTH:6224,HEIGHT:4168,BITS_PER_PIXEL:16});d(KAM,"CCD_INFO","Number",{WIDTH:6224,HEIGHT:4168});d(KAM,"CCD_GAIN","Number",{GAIN:0});d(KAM,"CCD_OFFSET","Number",{OFFSET:20});
@@ -16,7 +16,7 @@ class Probe{
     d(KAM,"CCD_COOLER","Switch",{ON:false,OFF:true});d(KAM,"CCD_COOLER_POWER","Number",{POWER:0});d(KAM,"CCD_TEMPERATURE","Number",{TEMPERATURE:8});d(KAM,"CCD_LENS","Number",{FOCAL_LENGTH:75});d(KAM,"CCD_LENS_FOV","Number",{PIXEL_SCALE_WIDTH:.000287});
     d(KAM,"CCD_LOCAL_MODE","Text",{DIR:"/bilder/",OBJECT:""});d(KAM,"AGENT_IMAGER_DISK_USAGE","Number",{TOTAL:60000,USED:1000,FREE:59000});d(KAM,"AGENT_IMAGER_BATCH","Number",{COUNT:1,EXPOSURE:1,DELAY:0,FRAMES_TO_SKIP_BEFORE_DITHER:0});
     d(KAM,"AGENT_PROCESS_FEATURES","Switch",{ENABLE_DITHERING:false,PAUSE_AFTER_TRANSIT:false,MACRO_MODE:false});d(KAM,"AGENT_IMAGER_STATS","Number",{PHASE:0,FRAME:0,FRAMES:0,EXPOSURE:0,HFD:0,FOCUS_POSITION:0});d(KAM,"AGENT_IMAGER_SELECTION","Number",{RADIUS:12,COUNT:3,X:520,Y:210,X_2:240,Y_2:400,X_3:700,Y_3:430});d(KAM,"AGENT_IMAGER_FOCUS_ESTIMATOR","Switch",{U_CURVE:true,HFD_PEAK:false,RMS_CONTRAST:false});
-    d(KAM,"FOCUSER_POSITION","Number",{POSITION:1435});d(KAM,"FOCUSER_STEPS","Number",{STEPS:50});d(KAM,"FOCUSER_DIRECTION","Switch",{MOVE_INWARD:false,MOVE_OUTWARD:true});d(KAM,"FOCUSER_ABORT_MOTION","Switch",{ABORT_MOTION:false});d(KAM,"FOCUSER_TEMPERATURE","Number",{TEMPERATURE:6});d(KAM,"AGENT_START_PROCESS","Switch",{PREVIEW_1:false,EXPOSURE:false,FOCUSING:false});d(KAM,"AGENT_ABORT_PROCESS","Switch",{ABORT:false});
+    d(KAM,"FOCUSER_POSITION","Number",{POSITION:1435});d(KAM,"FOCUSER_STEPS","Number",{STEPS:50});d(KAM,"FOCUSER_DIRECTION","Switch",{MOVE_INWARD:false,MOVE_OUTWARD:true});d(KAM,"AGENT_IMAGER_FOCUS","Number",{U_CURVE_STEP:20,BACKLASH:0,BACKLASH_OVERSHOOT_FACTOR:1});d(KAM,"FOCUSER_ABORT_MOTION","Switch",{ABORT_MOTION:false});d(KAM,"FOCUSER_TEMPERATURE","Number",{TEMPERATURE:6});d(KAM,"AGENT_START_PROCESS","Switch",{PREVIEW_1:false,EXPOSURE:false,FOCUSING:false});d(KAM,"AGENT_ABORT_PROCESS","Switch",{ABORT:false});
     d(GUI,"FILTER_CCD_LIST","Switch",{NONE:false,Leitkamera:true});d(GUI,"FILTER_GUIDER_LIST","Switch",{NONE:false,"Montierung (guider)":true});d(GUI,"FILTER_RELATED_AGENT_LIST","Switch",{[KAM]:true,[MON]:true});d(GUI,"CCD_LENS","Number",{FOCAL_LENGTH:12});
     d(GUI,"AGENT_GUIDER_SETTINGS","Number",{SPEED_RA:0,ANGLE:0,SIDE_OF_PIER:0});d(GUI,"AGENT_GUIDER_MOUNT_COORDINATES","Number",{SIDE_OF_PIER:1});d(GUI,"AGENT_GUIDER_STATS","Number",{PHASE:9,FRAME:0,SNR:0,RMSE_RA_S:0,RMSE_DEC_S:0,RMSE_RA:0,RMSE_DEC:0,DRIFT_RA_S:0,DRIFT_DEC_S:0,DITHERING:0});d(GUI,"CCD_LENS_FOV","Number",{PIXEL_SCALE_WIDTH:.00179});
     const F=(Q.get("filter")??"UV-IR-Cut,D1,D2").split(",").filter(Boolean);this.filter=F;d(KAM,"FILTER_WHEEL_LIST","Switch",F.length?{NONE:Q.get("rad")==="aus",Filterrad:Q.get("rad")!=="aus"}:{NONE:true});d(KAM,"AGENT_WHEEL_FILTER","Switch",Object.fromEntries(F.map((n,i)=>[i+1,!i])));
@@ -54,7 +54,7 @@ class Probe{
   fahre(r,an){const x=r==="N"||r==="S"?["MOUNT_MOTION_DEC",r==="N"?"NORTH":"SOUTH"]:["MOUNT_MOTION_RA",r==="W"?"WEST":"EAST"],l=this.e[MON].AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY.i;this.neu(MON,x[0],Object.fromEntries(Object.keys(this.e[MON][x[0]].i).map(i=>[i,an&&i===x[1]])));
     if(an)this.neu(MON,"AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY",{HA:(l.HA+(r==="W"?.1:r==="O"?-.1:0)+24)%24,DEC_JNOW:Math.max(-20,Math.min(89,l.DEC_JNOW+(r==="N"?1.5:r==="S"?-1.5:0)))})}
   async fokus(n){const v=this.e[KAM].FOCUSER_DIRECTION.i.MOVE_INWARD?-1:1;this.fokusRest=n;this.neu(KAM,"FOCUSER_STEPS",{STEPS:n},"Busy");
-    while(this.fokusRest>0){await this.warte(400);const s=Math.min(20,this.fokusRest);if(!s)break;this.fokusRest-=s;this.neu(KAM,"FOCUSER_POSITION",{POSITION:this.e[KAM].FOCUSER_POSITION.i.POSITION+v*s},"Busy")}
+    while(this.fokusRest>0){await this.warte(400);const s=Math.min(20,this.fokusRest);if(!s)break;this.fokusRest-=s;const l=this.luft||0,max=Math.max(0,Number(Q.get("spiel")??14)-(this.e[KAM].FOCUSER_BACKLASH?this.e[KAM].FOCUSER_BACKLASH.i.BACKLASH:0));this.luft=v>0?Math.max(0,l-s):Math.min(max,l+s);this.neu(KAM,"FOCUSER_POSITION",{POSITION:this.e[KAM].FOCUSER_POSITION.i.POSITION+v*s},"Busy")}
     this.neu(KAM,"FOCUSER_POSITION",{},"Ok");this.neu(KAM,"FOCUSER_STEPS",{},"Ok")}
   polar(f){this.az*=1-f;this.alt*=1-f*.9} // als hätte jemand an den Schrauben gedreht
   async polarMessung(g,neu,weg){const PS="AGENT_PLATESOLVER_PA_STATE";
@@ -72,11 +72,32 @@ class Probe{
         r.phase=aus?"nachlauf":warm?"waermen":r.soll===r.ziel?"stabil":"kuehlen";r.vorschau=aus?[]:[[r.t,r.soll],...r.plan.filter(p=>p[0]>r.t)];
         r.verlauf.push([r.t,aus?null:r.soll,T(),K.CCD_COOLER_POWER.i.POWER]);if(r.t>=r.dauer)Object.assign(r,{laeuft:false,phase:"fertig",text:warm?"Die Kamera kann vom Strom.":"Der Sensor steht stabil bei "+gradC(r.ziel)+".",vorschau:[],ende:Date.now()})},250)}
     return r?{...r,her:r.laeuft?0:(Date.now()-r.ende)/1e3}:{...fest,laeuft:false}}
+  maske(){ // Linien wie durch die Maske, Fokus bei 1452
+    if(Q.get("stoerung")==="maske")throw Error("Kein Muster der Bahtinov-Maske gefunden. Sitzt die Maske, und steht ein heller Stern im Bild? Bei schwachen Linien länger belichten.");
+    const n=257,h=128,v=(zahl(KAM,"FOCUSER_POSITION","POSITION")+(this.luft||0)-1452)*.045+(Math.random()-.5)*.1,w=103+(Math.random()-.5)*.3,l=[0,12.5,-12.5].map((d,i)=>{const t=(w+d)*rad;return i?[h,h,t]:[h-v/2*Math.sin(t),h+v/2*Math.cos(t),t]});let bild="";
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const r=Math.hypot(x-h,y-h),s=l.reduce((a,[px,py,t])=>a+Math.exp(-(((y-py)*Math.cos(t)-(x-px)*Math.sin(t))**2)/3),0);bild+=String.fromCharCode(Math.min(255,20+Math.random()*14+300*Math.exp(-r*r/30)+130*s*Math.exp(-r/55)))}
+    return{versatz:v,winkel:w,seite:12.5,n,linien:l,schnitt:[h,h],bild:btoa(bild)}}
+  bildkontrolle(){ // &kontrolle=leer: noch kein Light
+    if(Q.get("kontrolle")==="leer")return{rechnet:false,bilder:[]};
+    const n=48,jetzt=Date.now();return{rechnet:false,bilder:this.bk=this.bk||Array.from({length:n},(_,i)=>{const r=Math.sin(i*2.3)*.5+Math.sin(i*5.1)*.5,w=i>29&&i<35;
+      return{t:jetzt-(n-i)*125e3,groesse:i===32?null:5.6+i*.012+r*.25+(w?1.6:0),sterne:Math.round((2750+r*140)*(w?.12:1)),himmel:Math.round(295+i*i*.03+r*3+(w?70:0)),zeit:120,filter:"SLOT_1",gain:100,masstab:.52}})}}
+  mitteilungen(d){const p=this.mi=this.mi||{an:false,nutzer:false,token:false,letzte:null,wartet:0,ereignisse:[["stern","Leitstern verloren","Das Guiding misst nicht mehr, oft Wolken oder Tau","dringend"],["guiding","Guiding schlecht oder aus","Während der Aufnahme, Fehler über 2″ im Mittel von 2 min","wichtig"],["stockt","Aufnahme steht oder bricht ab","Nicht, wenn du selbst abbrichst","dringend"],["speicher","Speicherziel ausgefallen oder voll","SD-Karte oder USB-Stick fehlt, oder unter 2 GB frei","dringend"],["meridian","Meridian in 15 Minuten","Nur während der Aufnahme","still"],["fertig","Aufnahmen fertig","Serie oder Sequenz ist durch","normal"]].map(([id,name,hilfe,typ])=>({id,name,hilfe,typ}))};
+    if(d&&d.test)p.letzte={zeit:Date.now(),text:"Testnachricht",gut:true};
+    else if(d){const n=p.nutzer||!!d.nutzer,t=p.token||!!d.token;if(d.an&&!(n&&t))throw Error("Zum Einschalten fehlen noch Benutzerschlüssel und App-Token.");Object.assign(p,{an:d.an,nutzer:n,token:t});for(const e of p.ereignisse)e.typ=d.arten[e.id]||e.typ}
+    return structuredClone(p)}
+  speicher(was){ // &stoerung=karte: die SD-Karte fällt nach 20 s aus
+    const G=1e9,p=this.sp=this.sp||{da:true,wahl:"sd",aktiv:"sd",protokolle:true,verloren:null,fehler:null,seit:Date.now(),ziele:{sd:{da:true,name:"EOS_DIGITAL",groesse:63.8*G,frei:60.4*G},usb:Q.get("stick")==="aus"?{da:false}:{da:true,name:"SanDisk Ultra",groesse:128*G,frei:119*G,problem:Q.get("stick")==="ntfs"?"Format ntfs geht nicht. Bitte mit exFAT formatieren.":null},intern:{da:true,groesse:118*G,frei:66*G}}};
+    if(Q.get("stoerung")==="karte"&&p.aktiv==="sd"&&Date.now()-p.seit>2e4){p.aktiv="intern";p.ziele.sd={da:false};p.verloren={medium:"sd",zeit:Date.now()}}
+    if(was==="auswerfen"&&Q.get("stoerung")==="offen")throw Error("SD-Karte ist noch in Gebrauch: Ein anderer Rechner hat den Bilderordner über das Netzwerk geöffnet. Dort das Fenster schließen oder die Freigabe auswerfen, dann noch einmal versuchen.");
+    if(was==="auswerfen"){p.ziele[p.aktiv].ausgeworfen=true;p.aktiv="intern"}
+    else if(p.ziele[was]){p.wahl=p.aktiv=was;p.ziele[was].ausgeworfen=false;p.verloren=null}
+    else if(was&&was.startsWith("protokolle"))p.protokolle=was==="protokolle-an";
+    return structuredClone(p)}
   send(t){const m=JSON.parse(t),k=Object.keys(m)[0],p=m[k];
     if(k==="getProperties"){for(const g in this.e)for(const n in this.e[g])this.raus("def",g,n);return}
     const w=Object.fromEntries(p.items.map(i=>[i.name,i.value])),x=this.e[p.device][p.name];
     if(p.name==="AGENT_START_PROCESS")return this.prozess(p.device,Object.keys(w)[0]);
-    if(p.name==="AGENT_ABORT_PROCESS"){this.lauf[p.device]=0;if(p.device===this.pl)this.neu(p.device,"AGENT_PLATESOLVER_PA_STATE",{STATE:0},"Alert");this.neu(p.device,"AGENT_START_PROCESS",Object.fromEntries(Object.keys(this.e[p.device].AGENT_START_PROCESS.i).map(i=>[i,false])),p.device===GUI?"Ok":"Alert");if(p.device===GUI)this.neu(GUI,"AGENT_GUIDER_STATS",{PHASE:9});return this.raus("set",p.device,p.name)}
+    if(p.name==="AGENT_ABORT_PROCESS"){this.lauf[p.device]=0;if(p.device===MON)for(const n of["MOUNT_PARK","MOUNT_HOME"])if(this.e[MON][n].s==="Busy")this.neu(MON,n,{},"Alert");if(p.device===this.pl)this.neu(p.device,"AGENT_PLATESOLVER_PA_STATE",{STATE:0},"Alert");this.neu(p.device,"AGENT_START_PROCESS",Object.fromEntries(Object.keys(this.e[p.device].AGENT_START_PROCESS.i).map(i=>[i,false])),p.device===GUI?"Ok":"Alert");if(p.device===GUI)this.neu(GUI,"AGENT_GUIDER_STATS",{PHASE:9});return this.raus("set",p.device,p.name)}
     if(p.name==="FOCUSER_ABORT_MOTION"){this.fokusRest=0;return this.raus("set",p.device,p.name)}
     if(p.name==="FOCUSER_STEPS")return this.fokus(w.STEPS);
     if(p.name==="CCD_TEMPERATURE"){this.soll=w.TEMPERATURE;return this.raus("set",p.device,p.name)}
@@ -87,7 +108,7 @@ class Probe{
   async prozess(g,was){
     const nr=this.lauf[g]=Math.random(),weg=()=>this.lauf[g]!==nr,ende=()=>this.neu(g,"AGENT_START_PROCESS",{[was]:false},"Ok");
     this.neu(g,"AGENT_START_PROCESS",{[was]:true},"Busy");
-    if(g===MON){await this.warte(1000);const pk=was==="PARK";this.neu(MON,"MOUNT_PARK",{PARKED:pk,UNPARKED:!pk});if(pk){this.ziel=null;this.neu(MON,"MOUNT_TRACKING",{ON:false,OFF:true})}return ende()}
+    if(g===MON){const pk=was==="PARK",hm=was==="HOME";if(pk||hm)this.neu(MON,pk?"MOUNT_PARK":"MOUNT_HOME",{},"Busy");await this.warte(pk||hm?4000:1000);if(weg())return;if(hm)this.neu(MON,"MOUNT_HOME",{HOME:false},"Ok");else this.neu(MON,"MOUNT_PARK",{PARKED:pk,UNPARKED:!pk},"Ok");if(pk||hm){this.ziel=null;const z=this.e[MON][pk?"MOUNT_PARK_POSITION":"MOUNT_HOME_POSITION"].i;this.neu(MON,"AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY",{HA:(z.HA+24)%24,DEC_JNOW:z.DEC});this.neu(MON,"MOUNT_SIDE_OF_PIER",{EAST:z.HA>0,WEST:z.HA<=0});this.neu(MON,"MOUNT_TRACKING",{ON:false,OFF:true})}return ende()}
     if(was==="FOCUSING"){const kaputt=Q.get("stoerung")==="fokus";this.neu(KAM,"AGENT_IMAGER_STATS",{PHASE:2,FRAME:0});
       const miss=async(pos,f)=>{await this.warte(500);if(weg())return;this.neu(KAM,"FOCUSER_POSITION",{POSITION:pos});await this.warte(700);if(weg())return;const h=Math.hypot(2.05,(pos-1452)/13)*(1+.03*Math.sin(f*5));if(this.e[KAM].CCD_PREVIEW_IMAGE)this.neu(KAM,"CCD_PREVIEW_IMAGE",{IMAGE:this.sternfeld(h)});this.neu(KAM,"AGENT_IMAGER_SELECTION",{X:520+Math.sin(f),Y:210+Math.cos(f)});this.neu(KAM,"AGENT_IMAGER_STATS",{HFD:h,FRAME:f,FOCUS_POSITION:pos})};
       let f=0;for(let i=0;i<10;i++){await miss(1350+20*i,++f);if(weg())return}

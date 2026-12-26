@@ -28,8 +28,8 @@ function uebernimmFokus(){
 function fokusFertig(af){
   if(PROBE)return speichere({af});const alt=(S.af||{}).zeit;
   setTimeout(hole,1200);setTimeout(()=>{if((S.af||{}).zeit===alt)speichere({af})},4000)}
-async function kuendigeFokusAn(alt){
-  const r=await fetch("/autofokus",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...alt,FOKUS:Number(S.afzeit||3)})});
+async function kuendigeFokusAn(alt,zeit=Number(S.afzeit||3)){
+  const r=await fetch("/autofokus",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...alt,FOKUS:zeit})});
   if(!r.ok)throw Error((await r.json().catch(()=>({}))).fehler||"Waid hat den Autofokus nicht angenommen.")}
 
 /* ---------- Ereignisse ---------- */

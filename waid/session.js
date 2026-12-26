@@ -3,7 +3,7 @@
 /* Der Tab merkt sich den Schritt. Neu laden bleibt dort, ein neuer Tab beginnt mit der Planung. */
 const alterSchritt=()=>{if(Q.get("schritt")==="polar")return 3;try{return Math.max(0,Math.min(6,Math.trunc(Number(sessionStorage.getItem("waid-schritt")))||0))}catch(e){return 0}};
 let schritt=alterSchritt(), davor=0, vorFokus=null;
-if(Q.has("schritt")){const q=new URLSearchParams(Q);q.delete("schritt");history.replaceState(null,"",location.pathname+(q.size?"?"+q:""))} // Neu laden bleibt dann beim zuletzt gezeigten Schritt
+{const q=new URLSearchParams(Q);for(const n of["schritt","kalibrierung","telescopius","speicher","mitteilungen","name","ra","dec","pa"])q.delete(n);history.replaceState(null,"",location.pathname+(q.size?"?"+q:""))} // Neu laden bleibt dann beim zuletzt gezeigten Schritt
 const M={bild:0,bildZeit:0,winkel:null};
 const bereit=()=>{};
 
@@ -223,16 +223,20 @@ function pruefGuiding(){
     else if(r.px>1.5)c.warn(`Guiding läuft, Fehler seit dem Start ${komma(r.v,2)}″`,"Das ist mehr als 1,5 Pixel im Bild.");
     else c.ok(`Guiding läuft, Fehler seit dem Start ${komma(r.v,2)}${r.e}`)}
   return c.l}
-function alarme(){ // nur während der Aufnahmen, knapper Arbeitsspeicher immer
-  const a=[...rechnerAlarme(),...kuehlAlarme()],q=plansequenz();
-  if(!nimmtAuf()||!sequenz()&&!lights())return a;
+function alarme(){ // nur während der Aufnahmen, knapper Arbeitsspeicher und ein ausgefallenes Speicherziel immer
+  const a=[...rechnerAlarme(),...SPEICHER.alarme(),...kuehlAlarme()],q=plansequenz();
+  if(!nimmtAuf())return a;
+  if(kalSerie()){ // ohne Himmel zählen nur Speicher und, bei Darks, die Temperatur
+    if(gewaehlt(KAM,"CCD_FRAME_TYPE")==="DARK"&&P().temp!=null&&wert(KAM,"CCD_COOLER","ON")===true&&Math.abs(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")-P().temp)>2)a.push("Der Sensor hält die Temperatur nicht.");
+    if(SPEICHER.frei()<500)a.push("Der Speicher ist fast voll.");
+    return a}
   const nimmt=busy(KAM)==="EXPOSURE";
   if(nimmt&&!busy(GUI)&&!(S.haken||{})[5])a.push("Guiding läuft nicht.");
   if(nimmt&&wert(MON,"MOUNT_TRACKING","OFF")===true)a.push("Nachführung ist aus.");
   const z=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE");
   if(nimmt&&M.bildZeit&&zahl(KAM,"AGENT_IMAGER_STATS","PHASE")===3&&Date.now()-M.bildZeit>(z*1.5+90)*1e3)a.push("Seit "+dauer((Date.now()-M.bildZeit)/1e3)+" kein neues Bild.");
   if(P().temp!=null&&wert(KAM,"CCD_COOLER","ON")===true&&Math.abs(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")-P().temp)>2)a.push("Der Sensor hält die Temperatur nicht.");
-  if(zahl(KAM,"AGENT_IMAGER_DISK_USAGE","FREE")<500)a.push("Der Speicher ist fast voll.");
+  if(SPEICHER.frei()<500)a.push("Der Speicher ist fast voll.");
   a.push(...aufnahmeAlarme());
   return a}
 function pruefLauf(){
@@ -241,11 +245,13 @@ function pruefLauf(){
     if(frisch(S.fertig)){
       c.ok("Aufnahmen beendet um "+uhr(S.fertig));
       busy(GUI)?c.offen("Guiding läuft noch","",()=>schalte(GUI,"AGENT_ABORT_PROCESS","ABORT"),"Beenden"):c.ok("Guiding ist beendet");
-      wert(MON,"MOUNT_PARK","PARKED")===true?c.ok("Montierung ist geparkt"):c.offen("Montierung ist nicht geparkt","",()=>frage("Montierung parken?","Die Montierung fährt in die Parkposition. Sind Weg und Kabel frei?","Parken",()=>starte(MON,"PARK")),"Parken");
+      wert(MON,"MOUNT_PARK","PARKED")===true?c.ok("Montierung ist geparkt"):c.offen("Montierung ist nicht geparkt","",()=>MONT.frage("PARK"),"Parken");
       if(eig(KAM,"CCD_COOLER"))wert(KAM,"CCD_COOLER","ON")?c.offen("Kühlung läuft noch",rampeAktiv()?kuehlText(KU.s):"Erst aufwärmen, wenn auch Darks fertig sind.",rampeAktiv()?undefined:waerme,"Aufwärmen"):c.ok("Kühlung ist aus");
     }else c.offen("Aufnahme läuft noch nicht");
+    const k=KAL.fertig();if(k)c.ok("Fertig: "+k,"",KAL.oeffne,"Weitere");else if(frisch(S.fertig))c.offen("Noch keine Kalibrierbilder","",KAL.oeffne,"Aufnehmen");
     return c.l}
   const al=alarme();al.forEach(t=>c.nein(t));if(!al.length)c.ok("Alles läuft");
+  if(kalSerie())return c.l;
   if(p.ra!==undefined){const h=hoehe(p.ra,p.dec,j),m=bisMeridian(p.ra,j)*3600;
     if(!isNaN(h))h<30?c.warn("Ziel nur noch "+komma(h,0)+"° hoch"):c.ok("Ziel "+komma(h,0)+"° hoch");
     if(m<1800)c.warn("Meridiandurchgang in "+dauer(m),plansequenz()&&inhalt(plansequenz().text).flip?"Die Sequenz macht den Flip selbst.":"Diese Aufnahme flippt nicht von selbst.")}
@@ -270,7 +276,7 @@ const offene=()=>SCHRITTE.slice(0,6).map((s,i)=>[i,status(i)]).filter(x=>x[1]===
 /* ---------- Handlungen ---------- */
 const serie=()=>({COUNT:P().anzahl,EXPOSURE:P().zeit,FRAMES_TO_SKIP_BEFORE_DITHER:P().dither>0?P().dither-1:-1});
 async function stelleEin(){
-  const p=P(),s=solver();if(nimmtAuf())throw Error("Während der Aufnahme wird nichts verstellt.");
+  const p=P(),s=solver();if(nimmtAuf()||KAL.haengt())throw Error("Während der Aufnahme wird nichts verstellt.");
   if(s)await zahlSetzen(s,"AGENT_PLATESOLVER_GOTO_SETTINGS",{RA:p.ra,DEC:p.dec});
   if(p.weg==="serie"&&G[KAM]){
     if(eig(KAM,"CCD_LOCAL_MODE"))await schreibe("Text",KAM,"CCD_LOCAL_MODE",{OBJECT:datei(p.name)});
@@ -300,16 +306,17 @@ function live(){
 function aktionen(){
   const s=solver(),k=(t,n,c="",aus=false)=>`<button data-t="${t}" class="${c}" ${aus?"disabled":""}>${n}</button>`,belegt=nimmtAuf();
   if(schritt===0)return`<button form="plan" class="${schmutzig||P().ra===undefined?"haupt":""}">Speichern und in INDIGO einstellen</button>`;
-  if(schritt===2)return(busy(KAM)==="FOCUSING"?k("abkam","Abbrechen","stopp"):k("fokus","Autofokus starten","haupt",belegt||!!busy(KAM)||!gewaehlt(KAM,"FILTER_FOCUSER_LIST")));
+  if(schritt===2)return(busy(KAM)==="FOCUSING"?k("abkam","Abbrechen","stopp"):k("fokus","Autofokus starten","haupt",belegt||!!busy(KAM)||!gewaehlt(KAM,"FILTER_FOCUSER_LIST"))+k("maske","Mit Maske prüfen","",belegt||!!busy(KAM)));
   if(schritt===3)return paAktionen(k);
   if(schritt===4){if(s&&busy(s))return k("absol","Abbrechen","stopp");const aus=belegt||!s||P().ra===undefined||!!busy(KAM);return k("ziel",geloest()?"Ziel erneut anfahren":"Ziel anfahren",geloest()?"":"haupt",aus)+k("messen","Winkel messen",geloest()?"haupt":"",aus)}
-  if(schritt===5)return busy(GUI)?k("abgui","Guiding beenden","stopp",belegt):k("guiden","Ohne Kalibrierung starten",kalibriert()?"haupt":"",!kalibriert())+k("kalib","Mit Kalibrierung starten",kalibriert()?"":"haupt");
+  if(schritt===5)return busy(GUI)?k("abgui","Guiding beenden","stopp",belegt):k("guiden","Ohne Kalibrierung starten",kalibriert()?"haupt":"",!kalibriert())+k("kalibriere","Mit Kalibrierung starten",kalibriert()?"":"haupt");
   return""}
 /* Oben rechts, auf allen Seiten: während der Aufnahme Abbrechen, am Ende Starten, sonst der nächste offene Schritt. */
 const KURZ=["Planung","Geräte","Autofokus","Polar Alignment","Ziel","Guiding","Aufnahme"],fertig=x=>["ok","warn","weg"].includes(x);
 function hauptknopf(st){
   if(nimmtAuf())return halteknopf("abauf");
-  if(schritt===6)return`<button data-t="auf" class="haupt"${P().ra===undefined||busy(KAM)||paMisst()?" disabled":""}>Aufnahme starten</button>`;
+  if(KAL.misst())return`<button data-t="kalib" class="blass">Zur Messung ›</button>`;
+  if(schritt===6)return`<button data-t="auf" class="haupt"${P().ra===undefined||busy(KAM)||KAL.haengt()||paMisst()?" disabled":""}>Aufnahme starten</button>`;
   let n=schritt+1;while(n<6&&fertig(st[n]))n++;
   return`<button data-s="${n}" class="${fertig(st[schritt])?"haupt":"blass"}">Weiter: ${KURZ[n]} ›</button>`}
 const ZUSTAND={ok:"erledigt",warn:"mit Hinweis",nein:"Problem",offen:"offen",weg:"übersprungen"};
@@ -318,10 +325,11 @@ function zeigeWeg(st){
   const b=$("#weg"),x=st[schritt];b.hidden=!offen||schritt===6||fertig(x)&&x!=="weg";b.dataset.weg=schritt;b.textContent=x==="weg"?"Doch prüfen":"Überspringen"}
 function ueberspringe(i){const h={...S.haken||{}};if(frisch(h[i]))delete h[i];else{h[i]=Date.now();if(i===schritt)wechsle(i+1)}return speichere({haken:h})}
 const T={...PAT,
-  fokus:fokussiere, messen:()=>starte(solver(),"SOLVE"), kalib:()=>starte(GUI,"CALIBRATION_AND_GUIDING"), guiden:()=>starte(GUI,"GUIDING"),
+  fokus:fokussiere, messen:()=>starte(solver(),"SOLVE"), kalibriere:()=>starte(GUI,"CALIBRATION_AND_GUIDING"), guiden:()=>starte(GUI,"GUIDING"),
   abkam:()=>schalte(KAM,"AGENT_ABORT_PROCESS","ABORT"), absol:()=>schalte(solver(),"AGENT_ABORT_PROCESS","ABORT"), abgui:()=>schalte(GUI,"AGENT_ABORT_PROCESS","ABORT"),
   ziel:()=>frage("Ziel anfahren?",`Die Montierung fährt zu ${P().name}, löst ein Bild und zentriert.\nSind Weg und Kabel frei?`,"Montierung bewegen",fahreAn),
   auf:()=>{const o=offene(),q=plansequenz();frage("Aufnahme starten?",(o.length?"Noch offen:\n"+o.join("\n")+"\n\n":"Alle Schritte sind erledigt.\n\n")+(P().weg==="serie"?`${P().anzahl} Lights zu ${P().zeit} s von ${P().name}${filterJetzt()?`, Filter „${filterJetzt()}“`:""}.`:`Sequenz „${P().weg}“. Sie kann die Montierung bewegen.`)+(P().start&&planStart()-Date.now()>3e5?`\n\nGeplant ist der Start erst um ${P().start} Uhr.`:""),o.length?"Trotzdem starten":"Starten",nimmAuf)},
+  kalib:KAL.oeffne, maske:MASKE.oeffne,
   abauf:()=>sequenz()?schalte(SKR,"AGENT_ABORT_PROCESS","ABORT"):schalte(KAM,"AGENT_ABORT_PROCESS","ABORT")};
 
 /* Formular: nur füllen, solange niemand darin tippt. */
@@ -362,11 +370,11 @@ function zeige(){
   $("#titel").textContent=(schritt+1)+". "+s.n;$("#text").textContent=s.t;$("#text").hidden=!s.t;
   $("#plan").hidden=schritt!==0;formular();zeigeAblauf();
   setze($("#live"),offen?live():"");
-  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeWinkel();zeigePolar();zeigeMenue();
+  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeKontrolle();zeigeWinkel();zeigePolar();zeigeMenue();KAL.zeige();SPEICHER.zeige();MONT.zeige();MASKE.zeige();
   const l=(da?[...s.f(),...(s.mehr?s.mehr():[])]:[]).filter(x=>!warn.includes(x.t)); // steht schon oben
   l.forEach((x,i)=>{FIX[i]=x.fix});
   setze($("#punkte"),l.length||da?l.map((x,i)=>`<li><span class="z ${x.s}">${Zeichen[x.s]}</span><span>${sicher(x.t)}${x.u?`<small>${sicher(x.u)}</small>`:""}</span>${x.fix?`<button data-f="${i}" ${nimmtAuf()?"disabled":""}>${x.name}</button>`:""}</li>`).join(""):"<li><span></span><span>Lese Werte aus INDIGO …</span></li>");
-  zeigeAnsicht();$("#ptitel").textContent=schritt===6?"Aufnahme":schritt===2?"Autofokus":"Prüfung";$("#hauptplatz").toggleAttribute("hidden",!da);if(da)setze($("#hauptplatz"),hauptknopf(st));zeigeWeg(st);
+  zeigeAnsicht();$("#ptitel").textContent=schritt===6?kalSerie()?bildart().n:"Aufnahme":schritt===2?"Autofokus":"Prüfung";$("#hauptplatz").toggleAttribute("hidden",!da);if(da)setze($("#hauptplatz"),hauptknopf(st));zeigeWeg(st);
   setze($("#aktionen"),da||schritt===0?aktionen():"");$("#formfehler").hidden=schritt!==0;
   $("#logbox").hidden=schritt!==6||!log.length;$("#verlaufleer").hidden=!$("#logbox").hidden||!$("#warnbox").hidden;setze($("#log"),log.map(x=>`<li>${uhr(x.z)} ${sicher(x.t)}</li>`).join(""));
 }
@@ -376,10 +384,15 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
   else if(b.dataset.f&&FIX[b.dataset.f])tu(FIX[b.dataset.f]);
   else if(b.dataset.t)tu(T[b.dataset.t])});
 /* Im Burgermenü hat Polar Alignment einen eigenen Eintrag. Er öffnet den Schritt, ohne die Seite neu zu laden. „Session“ führt von dort zurück. */
-const menueLink=[...document.querySelectorAll('#menue a[href^="/session"]')],istPolar=a=>a.href.includes("schritt=polar"),polarLink=menueLink.find(istPolar),sessionLink=menueLink.find(a=>!istPolar(a));
+const menueLink=[...document.querySelectorAll('#menue a[href^="/session"]:not(.kopfzeile)')],istPolar=a=>a.href.includes("schritt=polar"),polarLink=menueLink.find(istPolar),kalibLink=menueLink.find(a=>a.href.includes("kalibrierung")),zielLink=menueLink.find(a=>a.href.includes("telescopius")),speicherLink=menueLink.find(a=>a.href.includes("?speicher")),mitLink=menueLink.find(a=>a.href.includes("?mitteilungen")),sessionLink=menueLink.find(a=>!istPolar(a));
 function zeigeMenue(){[[sessionLink,schritt!==3],[polarLink,schritt===3]].forEach(([a,x])=>x?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"))}
 polarLink.addEventListener("click",e=>{e.preventDefault();wechsle(3)});
+zielLink.addEventListener("click",e=>{e.preventDefault();ZIEL.oeffne()});
+kalibLink.addEventListener("click",e=>{e.preventDefault();KAL.oeffne()});
+speicherLink.addEventListener("click",e=>{e.preventDefault();SPEICHER.oeffne()});
+mitLink.addEventListener("click",e=>{e.preventDefault();MIT.oeffne()});
 sessionLink.addEventListener("click",e=>{if(schritt===3){e.preventDefault();wechsle(davor)}});
 $("#neu").onclick=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null})});
 function los(){hole().then(()=>{verbinde();setTimeout(plane,1500)});zeige()}
 starteSeite(los);
+if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();

@@ -1,0 +1,17 @@
+[Unit]
+Description=Waid Speicherziel (%i)
+After=local-fs.target
+Before=indigo-server.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/waid/speicher_helfer.py %i
+RuntimeDirectory=waid-speicher
+RuntimeDirectoryPreserve=yes
+StateDirectory=waid-speicher
+TimeoutStartSec=120
+LogLevelMax=notice
+
+[Install]
+WantedBy=multi-user.target
