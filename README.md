@@ -25,7 +25,7 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 ## Stand
 
 Die Seiten sind mit nachgestellten INDIGO-Servern getestet, aber noch nicht am Himmel erprobt.
-Die Schraubenrichtungen beim Polar Alignment gelten für die Skywatcher EQ6-R Pro auf der Nordhalbkugel. Sie sind aus den Zeichnungen im Handbuch abgeleitet und lassen sich in den Einstellungen je Achse umkehren.
+Die Schraubenrichtungen beim Polar Alignment gelten für die Skywatcher EQ6-R Pro auf der Nordhalbkugel.
 
 ## Installation
 
@@ -39,15 +39,14 @@ sudo sh install.sh
 
 Danach ist Waid unter `http://<rechner>.local:8095` erreichbar. `sudo sh install.sh --remove` entfernt es wieder.
 
-Im Menü oben links lassen sich Waid und der ganze Rechner neu starten und der Rechner herunterfahren. Vorher zeigt Waid, was dagegen spricht, zum Beispiel eine laufende Aufnahme oder eine gekühlte Kamera. Das Recht dazu gibt die polkit-Regel `/etc/polkit-1/rules.d/40-waid.rules`. Sie erlaubt dem Dienst nur Neustart und Herunterfahren.
-
-Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Jeder dort kann die Montierung bewegen und den Rechner ausschalten. Der Browser braucht beim Polar Alignment auch Zugriff auf den INDIGO-Port 7624.
+Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Jeder dort kann die Montierung bewegen und den Rechner ausschalten.
+Der Browser braucht beim Polar Alignment auch Zugriff auf den INDIGO-Port 7624.
 
 ## Aufbau
 
 ![Deployment diagram: browser, Waid, INDIGO server, system services and devices](docs/deployment.en.png)
 
-Waid liefert die Seiten und den Stand der Session über Port 8095. Live-Werte holt sich der Browser direkt vom INDIGO-Server über Port 7624. Was auch ohne offene Seite weiterlaufen muss, etwa die Kühlrampe, erledigt der Dienst selbst. Das Diagramm lässt sich mit draw.io bearbeiten: [englisch](docs/deployment.en.drawio), [deutsch](docs/deployment.drawio).
+Waid liefert die Seiten und den Stand der Session über Port 8095. Live-Werte holt sich der Browser direkt vom INDIGO-Server über Port 7624. Was auch ohne offene Seite weiterlaufen muss, etwa die Kühlrampe, erledigt der Dienst selbst.
 
 ## Entwicklung
 
@@ -65,4 +64,5 @@ python3 tests/test_waid.py
 
 ## Lizenz
 
-Waid steht unter der [GNU General Public License v3.0](LICENSE). Die 3D-Ansicht stammt aus Airgus und nutzt [three.js](https://threejs.org) unter der [MIT-Lizenz](waid/three-LICENSE.txt).
+Waid steht unter der [GNU General Public License v3.0](LICENSE).
+Die 3D-Ansicht stammt aus Airgus und nutzt [three.js](https://threejs.org) unter der [MIT-Lizenz](waid/three-LICENSE.txt).
