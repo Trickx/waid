@@ -1,7 +1,7 @@
 # Waid
 
-Waid ergänzt einen INDIGO-Server um einfache Webseiten für die Nacht am Teleskop.
-Es läuft direkt auf dem Astro-Rechner und braucht auf iPad, Mac oder Handy nur einen Browser.
+Waid ist ein Webserver mit INDIGO-Schnittstelle. Seine übersichtlichen Seiten führen durch die Nacht am Teleskop.
+Er läuft direkt auf dem Astro-Rechner; auf iPad, Mac oder Handy genügt ein Browser.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Fokus:** zeigt die Autofokus-Kurve und prüft den Fokus mit einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash
@@ -43,7 +43,7 @@ sudo sh install.sh
 Danach ist Waid unter `http://<rechner>.local:8095` erreichbar. `sudo sh install.sh --remove` entfernt es wieder.
 
 Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Jeder dort kann die Montierung bewegen und den Rechner ausschalten.
-Der Browser braucht beim Polar Alignment auch Zugriff auf den INDIGO-Port 7624.
+Der Browser braucht außerdem Zugriff auf den INDIGO-Port 7624, denn von dort holt er die Live-Werte.
 
 ## Aufbau
 
