@@ -86,10 +86,21 @@ main>section:has(>#alarm:not([hidden])){grid-template-rows:auto minmax(0,1fr)}
 .vollbild #lauf{display:block}.vollbild #punkte li{min-height:0;padding:3px 0;font-size:15px}.vollbild #punkte li button{min-height:32px;padding:2px 10px;font-size:15px}.vollbild #punkte small{font-size:13px}.vollbild #punkte li:not(:has(.warn,.nein,button)){display:none}.vollbild #rechts #aktionen{padding-top:4px}.vollbild #rechts #aktionen button{min-height:40px}
 /* Mitte: nur auf Wunsch */
 .mit-fahren #fahren,.mit-fokus #fokuspad{display:grid;grid-row:mitte;align-self:center;z-index:2;width:196px;grid-template:"n n" 44px "w o" 44px "s s" 44px "t t" 28px "x x" 16px/1fr 1fr;gap:4px 14px;padding:8px 10px!important}
-.mit-fahren #fahren{grid-column:1/-1;justify-self:center}.mit-fokus #fokuspad{grid-column:1;justify-self:start}
+.mit-fahren #fahren{position:relative;grid-column:1/-1;justify-self:center}.mit-fokus #fokuspad{grid-column:1;justify-self:start}
 .mit-anlage #anlage,.mit-verlauf #verlauf{display:block;grid-area:rand;align-self:start;width:min(300px,100%);justify-self:end;max-height:100%;overflow:auto;background:var(--flaeche);border:1px solid var(--ln);border-radius:var(--rund);padding:6px 12px}
-/* Der Verlauf liegt links über dem Histogramm. Fokussierer und Fahren behalten ihren Platz, er nimmt den Rest. */
-.mit-verlauf #verlauf{--l:0px;--r:60%;grid-area:mitte/1/mitte/-1;align-self:end;justify-self:start;margin-left:var(--l);width:min(460px,calc(var(--r) - var(--l) - 6px))}.mit-fokus #verlauf{--l:206px}.mit-fahren #verlauf{--r:calc(50% - 102px)}
+/* Der Verlauf ist eine Zeile über die ganze Breite, mit fester Höhe, damit neue Meldungen nichts verschieben.
+   Fokussierer, Fahren und Anlage sind gleich hoch und füllen alles dazwischen. */
+.mit-verlauf #verlauf{grid-area:verlauf;align-self:auto;justify-self:auto;width:auto}
+@media(min-width:761px){
+  .mit-verlauf.vollbild main>section{grid-template:"guide zusatz" var(--tafel) "mitte rand" minmax(0,1fr) "verlauf verlauf" var(--zeile,56px) "kurve werte" var(--tafel)/minmax(0,3fr) minmax(0,2fr)}
+  .mit-verlauf.vollbild main>section:has(>#alarm:not([hidden])){grid-template:"guide zusatz" var(--tafel) "alarm alarm" auto "mitte rand" minmax(0,1fr) "verlauf verlauf" var(--zeile,56px) "kurve werte" var(--tafel)/minmax(0,3fr) minmax(0,2fr)}
+  .mit-verlauf #verlauf{display:flex;gap:24px;align-items:stretch;padding:5px 12px;overflow:hidden}#verlauf>:not([hidden]){flex:1;min-width:0;overflow:auto;display:flex;gap:12px}#verlaufleer{margin:0;align-items:center;justify-content:center;color:var(--le);font-size:15px}
+  #verlauf h3{position:sticky;top:0;flex:none;font-size:14px}#verlauf .log{flex:1;min-width:0;font-size:14px;line-height:22px}
+  .vollbild:not(.mit-af) :is(#fahren,#fokuspad,#anlage){align-self:stretch;height:100%;max-height:none}
+  .vollbild:not(.mit-af) :is(#fahren,#fokuspad){grid-template-rows:repeat(3,minmax(0,1fr)) 28px 16px}.vollbild:not(.mit-af) .tasten button{height:100%;max-height:110px;align-self:center}
+  .mit-anlage:not(.mit-af) #anlage{display:flex;flex-direction:column}.vollbild:not(.mit-af) #anlage ul{flex:1;min-height:0;display:flex;flex-direction:column}.vollbild:not(.mit-af) #anlage li{flex:0 1 48px;min-height:15px;line-height:15px}}
+@media(min-width:761px) and (max-height:760px){.vollbild:has(#alarm:not([hidden])){--zeile:34px}}
+.vollbild #fahren h3{position:absolute;left:12px;top:8px;font-size:15px}
 .vollbild #anlage li{font-size:14px;line-height:1.5}
 .vollbild #reihe{grid-area:mitte/1/mitte/-1;align-self:end;justify-self:end;max-width:calc(50% - 108px);height:96px;padding:2px 6px!important}.vollbild #reihe button{background:none}
 /* Die Bildreihe liegt rechts neben „Fahren“, das genau in der Mitte steht. So muss nichts ausweichen. */
@@ -114,7 +125,7 @@ main>section:has(>#alarm:not([hidden])){grid-template-rows:auto minmax(0,1fr)}
   #ablaufbalken{flex:none;height:150px}
   html:not(.vollbild) body{height:auto;min-height:100dvh}html:not(.vollbild) main>section{grid-template:none/minmax(0,1fr);align-content:start}html:not(.vollbild) :is(#links,#rechts,#alarm){grid-area:auto;overflow:visible}
   #kuehlfeld:not(.fremd){height:320px;flex:none}#winkelfeld{height:460px;flex:none}#polar{flex:none;grid-template-rows:auto auto auto}#polar article{padding:10px 0}}
-@media(min-width:761px) and (max-width:1000px){#felder{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}#felder button:first-child{grid-column:span 2}.vollbild #histobild{grid-template-columns:minmax(0,1fr) 210px}.mit-anlage :is(#fahren,#fokuspad),.mit-verlauf :is(#fahren,#fokuspad){align-self:start}.mit-verlauf #verlauf{--l:0px;--r:60%}.mit-verlauf:is(.mit-fokus,.mit-fahren) #verlauf{max-height:calc(100% - 236px)}}
+@media(min-width:761px) and (max-width:1000px){#felder{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}#felder button:first-child{grid-column:span 2}.vollbild #histobild{grid-template-columns:minmax(0,1fr) 210px}.mit-anlage :is(#fahren,#fokuspad){align-self:start}.mit-anlage #anlage{width:calc(50vw - 118px)}}
 @media(min-width:901px) and (max-width:1130px){#polar{gap:0 12px;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}#polar ol{font-size:16px;padding-left:20px}:root{--seite:50px}#kopf{gap:8px}#status{grid-template-columns:minmax(0,1fr) 156px;gap:4px}#hauptplatz button{white-space:normal;font-size:15px}#felder{gap:0}#felder button{padding:2px 5px}}
 /* Handy: alles untereinander */
 @media(max-width:760px){

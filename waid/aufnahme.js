@@ -353,7 +353,7 @@ function zeigeAnsicht(){
 let ebenenAuf=false;
 function zeigeEbenen(){
   const zu=klein(),af=schritt===2,tafel=(k,n)=>[k,n,!zu.includes(k)],wahl=(k,n)=>[k,n,merk(k)==="an"],m=montierung();
-  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm")]),tafel("mount","Montierung"),wahl("fahren","Fahren"),wahl("fokus","Fokussierer"),
+  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm")]),tafel("mount","Montierung"),wahl("fahren","Slew"),wahl("fokus","Fokussierer"),
     ...(af?[]:[wahl("anlage","Anlage"),wahl("verlauf","Verlauf")]),["stretch","Bild strecken",stretchAn(),"ab dem nächsten Bild"]];
   const lage=!offen?{}:{histo:gesaettigt()&&["schlecht","gesättigt"],guide:busy(GUI)&&(A.verloren?["schlecht","ohne Leitstern"]:guidet()&&["gut","aktiv"]),mount:m.folgt&&!m.park&&gewaehlt(MON,"FILTER_MOUNT_LIST")&&["gut","führt nach"],anlage:anlageProblem()&&["schlecht","meldet ein Problem"]};
   const zeile=(k,n,an,[farbe,text])=>`${bildchen(k)}<span>${n}${text?`<small class="${farbe}">${text}</small>`:""}</span><i aria-hidden="true">${an?"✓":""}</i>`;
