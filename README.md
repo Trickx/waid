@@ -23,10 +23,6 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
 
-Der Name kommt vom Färberwaid, der Pflanze, aus der in Europa Indigo gewonnen wurde.
-
-Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
-
 ## Stand
 
 Die Seiten sind mit nachgestellten INDIGO-Servern getestet, aber noch nicht am Himmel erprobt.
