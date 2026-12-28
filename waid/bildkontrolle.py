@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Misst jedes Light während der Aufnahme: Sterngröße, Zahl der Sterne und Helligkeit des Himmels.
+"""Misst jedes Light während der Aufnahme: Sterngröße, Zahl der Sterne, Helligkeit des Himmels und Drift.
 
-INDIGO misst Sterne nur beim Autofokus und in der Vorschau, nicht in der Serie. Waid hört hier nur zu und warnt nicht.
+INDIGO misst Sterne nur beim Autofokus und in der Vorschau, nicht in der Serie, und schaltet das Lösen jedes Bildes beim Start
+einer Serie aus. Die Drift ergibt sich darum aus dem Vergleich der Sterne mit dem ersten Bild. Waid hört hier nur zu und warnt nicht.
 Gerechnet wird in einem eigenen Prozess mit kleinster Priorität, immer nur ein Bild. Kommen Bilder schneller, fallen welche aus."""
 import json
 import math
@@ -18,12 +19,16 @@ import telescopius  # noqa: E402
 
 KAMERA = "Imager Agent"
 START, BILD = (KAMERA, "AGENT_START_PROCESS"), (KAMERA, "CCD_IMAGE")
-FILTER = KAMERA, "AGENT_WHEEL_FILTER"
-FRAGEN = START, BILD, FILTER, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN")
+FILTER, SEQUENZ = (KAMERA, "AGENT_WHEEL_FILTER"), ("Scripting Agent", "SEQUENCE_STATE")
+FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN")
+FLIPBILD = .11      # Sekunden: Dieses Bild löst in der Nachtsequenz nur den Flip aus, siehe nachtsequenz.js
 NACHT = 14 * 3600   # so weit reicht der Verlauf zurück
 HOECHSTENS = 2000   # Bilder im Verlauf
 FRIST = 120         # Sekunden für ein Bild
 STERNE = 300        # so viele Sterne werden vermessen, gezählt werden alle
+MUSTER = 80         # so viele helle Sterne dienen zum Vergleich zweier Bilder
+WEITER = 900        # Sekunden: So alt darf das letzte Bild sein, damit ein Lauf nach einem Neustart von Waid weitergeht
+PAUSE = 3 * 3600    # danach beginnt die Drift bei einem neuen ersten Bild
 KASTEN, KREIS, RING = 8, 36, 50  # in Zellen aus 2×2 Pixeln: halber Ausschnitt, Messkreis und Himmelsring als Radius²
 PLATZ = [(dx, dy, dx * dx + dy * dy) for dy in range(-KASTEN, KASTEN + 1) for dx in range(-KASTEN, KASTEN + 1)]
 
@@ -33,7 +38,7 @@ def _mitte(werte):
 
 
 def messe(daten):
-    """Sterngröße (HFD in Pixeln, Median), Zahl der Sterne und Median des Himmels in Zählwerten.
+    """Sterngröße (HFD in Pixeln, Median), Zahl der Sterne, Median des Himmels in Zählwerten und Orte der hellsten Sterne.
 
     Gesucht wird auf einem Pixel je 2×2-Zelle, bei Farbkameras auf Grün. Vermessen wird die ganze Zelle, also alle Farben
     zusammen, sonst fiele nicht auf, wenn nur eine Farbe unscharf ist."""
@@ -63,7 +68,7 @@ def messe(daten):
                     if sum(a[i + f] - u for f, u in neben) > .5 * (v - m):
                         funde.append((v, x, y))
         oben, zeile = zeile, unten
-    groessen = []
+    groessen, orte = [], []
     for v, x, y in sorted((f for f in funde if f[0] < satt), reverse=True)[:2 * STERNE]:
         if len(groessen) == STERNE:
             break
@@ -83,7 +88,31 @@ def messe(daten):
             cx, cy = sum(dx * w for dx, _, w in innen) / summe, sum(dy * w for _, dy, w in innen) / summe
             if abs(cx) < 1.5 and abs(cy) < 1.5:  # sonst liegt ein zweiter Stern im Kreis
                 groessen.append(4 * sum(w * math.hypot(dx - cx, dy - cy) for dx, dy, w in innen) / summe)
-    return {"groesse": round(_mitte(groessen), 3) if len(groessen) >= 10 else None, "sterne": len(funde), "himmel": m + null}
+                orte.append((round(2 * (x + cx), 1), round(2 * (y + cy), 1)))
+    return {"groesse": round(_mitte(groessen), 3) if len(groessen) >= 10 else None, "sterne": len(funde), "himmel": m + null, "feld": [2 * b, 2 * h], "orte": orte[:MUSTER]}
+
+
+def versatz(erstes, bild):
+    """Um wie viele Pixel liegen die Sterne woanders als im ersten Bild? None, wenn es ein anderes Feld ist.
+
+    Alle Paare beider Bilder stimmen über den Versatz ab. Nach dem Meridianflip steht das Bild auf dem Kopf."""
+    if erstes["feld"] != bild["feld"] or min(len(erstes["orte"]), len(bild["orte"])) < 10:
+        return None
+    b, h = bild["feld"]
+    weite, bestes = 12, (0, None)
+    for kopf in (False, True):
+        paare = [((b - x if kopf else x) - u, (h - y if kopf else y) - v) for x, y in bild["orte"] for u, v in erstes["orte"]]
+        stimmen = {}
+        for dx, dy in paare:
+            i, j = int(dx // weite), int(dy // weite)
+            for f in ((i, j), (i - 1, j), (i, j - 1), (i - 1, j - 1)):  # Fenster von 2×2 Feldern, sonst teilt eine Grenze die Stimmen
+                stimmen[f] = stimmen.get(f, 0) + 1
+        f = max(stimmen, key=stimmen.get)
+        if stimmen[f] > bestes[0]:
+            nah = [p for p in paare if 0 <= p[0] - f[0] * weite < 2 * weite and 0 <= p[1] - f[1] * weite < 2 * weite]
+            bestes = stimmen[f], [round(_mitte([p[k] for p in nah]), 1) for k in (0, 1)]
+    zufall = len(erstes["orte"]) * len(bild["orte"]) * (2 * weite) ** 2 / (b * h)
+    return bestes[1] if bestes[0] >= max(8, zufall + 6 * math.sqrt(zufall)) else None
 
 
 def _zahl(x):
@@ -94,11 +123,14 @@ class Kontrolle:
     def __init__(self):
         self.schloss, self.neu, self.aus = threading.Lock(), threading.Event(), threading.Event()
         self.auftrag, self.rechnet, self.vorher, self.serie = None, False, None, 0.0
+        self.erstes, self.anderes = None, None  # Sterne des ersten Bildes, und eines, das nicht dazu passt
         try:
             with open(self._datei(), encoding="utf-8") as f:
                 self.bilder = [b for b in json.load(f) if isinstance(b, dict) and _zahl(b.get("t"))]
         except (OSError, ValueError, TypeError):
             self.bilder = []
+        # Eine Sequenz oder einfache Serie ist ein Lauf, benannt nach ihrem Beginn. Jedes Bild gehört zu einem.
+        self.lauf, self.aktiv, self.ruhe = self.bilder[-1].get("lauf") if self.bilder else None, None, None
 
     @staticmethod
     def _datei():
@@ -106,7 +138,23 @@ class Kontrolle:
 
     def stand(self):
         with self.schloss:
-            return {"rechnet": self.rechnet, "bilder": self.bilder}
+            return {"rechnet": self.rechnet, "lauf": self.lauf, "bilder": self.bilder}
+
+    def _verfolge(self, w, jetzt):
+        """Beginnt einen neuen Lauf, wenn nach einer Ruhe eine Sequenz oder Serie anläuft. Die Teile einer Sequenz bleiben ein Lauf."""
+        start = w.get(START, {})
+        if w.get(SEQUENZ, {}).get("state") == "Busy" or start.get("state") == "Busy" and start.get("items", {}).get("EXPOSURE") is True:
+            # Startet Waid während einer Aufnahme neu, geht der alte Lauf weiter.
+            weiter = self.aktiv is None and self.lauf and self.bilder and time.time() * 1000 - self.bilder[-1]["t"] < WEITER * 1000
+            if not self.aktiv and not weiter:
+                with self.schloss:
+                    self.lauf = int(time.time() * 1000)
+            self.aktiv, self.ruhe = True, None
+        elif START in w:
+            # Nach einer neuen Verbindung kommen die Werte einzeln an, ohne den der Sequenz zählt die Ruhe erst nach einer Weile.
+            self.ruhe = self.ruhe or jetzt
+            if SEQUENZ in w or jetzt - self.ruhe > 10:
+                self.aktiv = False
 
     def ereignis(self, w, f, jetzt=None):
         """Nach jeder Nachricht von INDIGO. Merkt sich ein fertiges Light, das neueste gewinnt."""
@@ -114,6 +162,7 @@ class Kontrolle:
         i = lambda n, k: w.get((KAMERA, n), {}).get("items", {}).get(k)  # noqa: E731
         if w.get(START, {}).get("state") == "Busy" and i(START[1], "EXPOSURE") is True:
             self.serie = jetzt
+        self._verfolge(w, jetzt)
         if f != BILD:
             return
         zustand, vorher = w.get(BILD, {}).get("state"), self.vorher
@@ -121,14 +170,37 @@ class Kontrolle:
         # Das letzte Bild kann kurz nach dem Ende der Serie kommen.
         if zustand != "Ok" or vorher in (None, "Ok") or not self.serie or jetzt - self.serie > 3 or i(START[1], "FOCUSING") is True or i("CCD_FRAME_TYPE", "LIGHT") is not True:
             return
+        if abs((_zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")) or 0) - FLIPBILD) < 1e-6:
+            return
         pfad = str(i("CCD_IMAGE", "IMAGE") or "")
         if not helligkeit.PFAD.fullmatch(pfad):
             return
         filter_ = next((k for k, v in w.get(FILTER, {}).get("items", {}).items() if v is True), "")
         with self.schloss:
-            self.auftrag = pfad, {"t": int(time.time() * 1000), "zeit": _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), "filter": filter_,
+            self.auftrag = pfad, {"t": int(time.time() * 1000), "lauf": self.lauf, "zeit": _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), "filter": filter_,
                                   "gain": _zahl(i("CCD_GAIN", "GAIN")), "masstab": (_zahl(i("CCD_LENS_FOV", "PIXEL_SCALE_WIDTH")) or 0) * 3600 or None}
         self.neu.set()
+
+    def _drift(self, d):
+        """Ersetzt die Orte der Sterne durch den Versatz zum ersten Bild und dessen Zeit."""
+        bild = {"t": d["t"], "lauf": d.get("lauf"), "feld": d.pop("feld", None), "orte": d.pop("orte", [])}
+        if not bild["feld"] or len(bild["orte"]) < 10:
+            return
+        if self.erstes and (d["t"] - self.erstes["zuletzt"] > PAUSE * 1000 or self.erstes["lauf"] != bild["lauf"]):
+            self.erstes = self.anderes = None
+        v = versatz(self.erstes, bild) if self.erstes else [0, 0]
+        if v is None:
+            # Ein einzelnes misslungenes Bild beginnt nichts Neues, erst zwei, die zueinander passen, sind ein neues Feld.
+            v = versatz(self.anderes, bild) if self.anderes else None
+            if v is None:
+                self.anderes = bild
+                return
+            self.erstes = self.anderes
+        elif not self.erstes:
+            self.erstes = bild
+        self.anderes = None
+        self.erstes["zuletzt"] = d["t"]
+        d.update(versatz=v, erstes=self.erstes["t"])
 
     def rechne(self):
         """Vermisst das wartende Bild."""
@@ -143,6 +215,7 @@ class Kontrolle:
             if e.returncode:
                 raise ValueError(e.stderr.decode("utf-8", "replace").strip()[-300:])
             d.update(json.loads(e.stdout), dauer=round(time.monotonic() - beginn, 1))
+            self._drift(d)
             with self.schloss:
                 self.bilder = [b for b in self.bilder if d["t"] - b["t"] < NACHT * 1000][1 - HOECHSTENS:] + [d]
                 text = json.dumps(self.bilder)

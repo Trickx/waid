@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Misst, wie hell das letzte Bild von INDIGO ist. INDIGO selbst gibt keinen Mittelwert aus."""
+import base64
+import math
 import re
 import struct
 import sys
@@ -12,6 +14,7 @@ import telescopius
 
 PFAD = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.(raw|fits)")
 JPEG = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.jpe?g")
+FARBMUSTER = re.compile(rb"BAYERPAT='([RGB]{4})'")  # hängt INDIGO bei RAW hinten an
 GRENZE = 400 * 1024 * 1024
 # Signatur: (Kanäle, Typ für array, größter Wert)
 ARTEN = {b"RAW1": (1, "B", 255), b"RAW2": (1, "H", 65535), b"RAW3": (3, "B", 255), b"RAW6": (3, "H", 65535)}
@@ -106,7 +109,11 @@ def pixel(daten):
     n = breite * hoehe * tief
     if len(daten) < ab + n * a.itemsize:
         raise telescopius.Fehler("Das Bild ist unvollständig.")
-    a.frombytes(memoryview(daten)[ab:ab + n * a.itemsize])
+    ende = ab + n * a.itemsize
+    a.frombytes(memoryview(daten)[ab:ende])
+    if daten[:6] != b"SIMPLE" and tief == 1:
+        m = FARBMUSTER.search(daten, ende, ende + 500)
+        muster = m.group(1).decode() if m else ""
     if tauschen and a.itemsize > 1:
         a.byteswap()
     return {"a": a, "breite": breite, "hoehe": hoehe, "tief": tief, "muster": muster if len(muster) == 4 and set(muster) == set("RGB") else "",
@@ -155,3 +162,31 @@ def bildwerte(pfad):
         if _letztes[0] != key:
             _letztes = (key, statistik(daten))
         return _letztes[1]
+
+
+def uebersicht(daten, n=260):
+    """Das ganze Bild verkleinert und gestreckt, als Quadrat mit schwarzem Rand: zum Ansehen, wenn sich nichts messen lässt."""
+    try:
+        p = pixel(daten)
+    except telescopius.Fehler:
+        return {}
+    if p["tief"] != 1:
+        return {}
+    a, breite, hoehe = p["a"], p["breite"], p["hoehe"]
+    f = max(1.0, max(breite, hoehe) / n)
+    b, h, s = min(n, int(breite / f)), min(n, int(hoehe / f)), max(1, int(f / 2) * 2)  # gerade, damit alle Farben zählen
+    werte = []
+    for y in range(h):
+        o = int(y * f)
+        reihen = [a[(o + j) * breite:(o + j + 1) * breite] for j in ((0, s // 2 | 1, s - 1) if s > 2 else range(s))]
+        for x in range(b):
+            u = int(x * f)
+            werte.append(sum(sum(q[u:u + s]) for q in reihen) / (len(reihen) * s))
+    folge = sorted(werte)
+    mitte = folge[len(folge) // 2]
+    streu = max(p["voll"] / 4096, 1.48 * sorted(abs(v - mitte) for v in werte)[len(werte) // 2])
+    unten, oben = mitte - 2 * streu, max(folge[int(.999 * (len(folge) - 1))], mitte + 12 * streu)
+    aus, links, rand = bytearray(n * n), (n - b) // 2, (n - h) // 2
+    for i, v in enumerate(werte):
+        aus[(rand + i // b) * n + links + i % b] = max(0, min(255, int(255 * math.sqrt(max(0.0, v - unten) / (oben - unten)))))
+    return {"n": n, "bild": base64.b64encode(aus).decode()}

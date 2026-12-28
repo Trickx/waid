@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Prüft die Seite gegen einen nachgebauten INDIGO-Server. Aufruf: python3 tests/test_waid.py [--demo]"""
-import array, contextlib, io, json, os, socket, socketserver, struct, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
+import array, contextlib, io, json, os, re, socket, socketserver, struct, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
 os.environ["STATE_DIRECTORY"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "waid"))
 import helligkeit
@@ -112,7 +112,7 @@ class T(unittest.TestCase):
         self.assertIn(("Nacht", 1), [(x["titel"], x["nr"]) for x in l["stellen"]]); self.assertIn((2, 2), [(x["nr"], x["anzahl"]) for x in l["stellen"]])
         self.assertNotIn("Kamera", [x["titel"] for x in l["stellen"]]); self.assertEqual(geschrieben, [])
         with self.assertRaises(urllib.error.HTTPError) as f: urllib.request.build_opener(Bleib).open(BASIS + "/telescopius/ziel?" + urllib.parse.urlencode({**M31, "name": "M 31 & <b>"}))
-        self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, "/session?telescopius=&name=M+31+%26+%3Cb%3E&ra=0.7123&dec=41.26875&pa=35.0"))
+        self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, "/?telescopius=&name=M+31+%26+%3Cb%3E&ra=0.7123&dec=41.26875&pa=35.0"))
     def test_uebernehmen(self):
         c, t = ruf("/telescopius/uebernehmen", {**M31, "wahl": "AGENT_SCRIPTING_SCRIPT_0|1.5|2", "objekt": "1"}); self.assertEqual(c, 200, t)
         neu = welt[(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_0")][2]
@@ -169,15 +169,15 @@ class T(unittest.TestCase):
         self.assertEqual([z.dezimal(x) for x in (0.0000001, -0.0000001, 5, -5.389700, 1e-5)], ["0", "0", "5", "-5.3897", "0.00001"])
     def test_seiten(self):
         self.assertIn("/telescopius/ziel?name={name}", ruf("/ziel.js")[1])
-        for pfad, soll in (("/", "/session"), ("/?probe", "/session?probe"), ("/telescopius", "/session?telescopius="), ("/kalibrierung?probe", "/session?kalibrierung=&probe=")):
+        for pfad, soll in (("/session", "/"), ("/session?probe", "/?probe"), ("/telescopius", "/?telescopius="), ("/kalibrierung?probe", "/?kalibrierung=&probe=")):
             with self.assertRaises(urllib.error.HTTPError) as f: urllib.request.build_opener(Bleib).open(BASIS + pfad)
             self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, soll), pfad)
-        c, t = ruf("/session"); self.assertEqual(c, 200); self.assertIn(f'data-host="" data-port="{z.INDIGO[1]}"', t)
+        c, t = ruf("/"); self.assertEqual(c, 200); self.assertIn("<title>Waid</title>", t); self.assertIn(f'data-host="" data-port="{z.INDIGO[1]}"', t)
         c, t = ruf("/pa?probe"); self.assertEqual(c, 200)  # alte Adresse, führt in die Session
         for i in ("polar", "palage", "pascheibe", "paaz", "paalt", "pawahl", "paverlauf"): self.assertEqual(t.count(f'id="{i}"'), 1, i)
         with self.assertRaises(urllib.error.HTTPError) as f: urllib.request.build_opener(Bleib).open(BASIS + "/pa?probe&tempo=8&fremd=1")
-        self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, "/session?schritt=polar&probe=&tempo=8")); f.exception.close()
-        self.assertIn("/session?schritt=polar", ruf("/menue.js")[1]); self.assertIn("RECALCULATE_PA_ERROR", ruf("/polar.js")[1])
+        self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, "/?schritt=polar&probe=&tempo=8")); f.exception.close()
+        self.assertIn("/?schritt=polar", ruf("/menue.js")[1]); self.assertIn("RECALCULATE_PA_ERROR", ruf("/polar.js")[1])
         alt = z.INDIGO; z.INDIGO = ("astro.local", 7624)
         try: self.assertIn('data-host="astro.local"', ruf("/session")[1])
         finally: z.INDIGO = alt
@@ -190,8 +190,8 @@ class T(unittest.TestCase):
         except urllib.error.HTTPError as e: return e.code
     def test_session(self):
         for pfad, art in (("/session", "session.js"), ("/session.js", "pruefGeraete"), ("/probe.js", "class Probe")): self.assertIn(art, ruf(pfad)[1])
-        self.assertEqual(self.stand('{"plan": null, "pa": {"fehler": 2}, "afzeit": 4}'), 200)
-        self.assertEqual(self.stand('{"afzeit": null, "haken": {"1": 5}}'), 200)
+        self.assertEqual(self.stand('{"plan": null, "pa": {"fehler": 2}, "afzeit": 4, "testzeit": 0}'), 200)
+        self.assertEqual(self.stand('{"afzeit": null, "testzeit": null, "haken": {"1": 5}}'), 200)
         self.assertEqual(self.stand(), {"pa": {"fehler": 2}, "haken": {"1": 5}})
         for d in ('{"x": 1}', '{"plan": 3}', '[1]', 'kaputt', '{"plan": {"name": "' + "x" * 20000 + '"}}'): self.assertEqual(self.stand(d), 400, d[:20])
         self.assertEqual(self.stand('{"pa": null}', Origin="https://boese.example"), 403)
@@ -207,6 +207,7 @@ class T(unittest.TestCase):
         self.assertEqual(farben(fits("GBRG", zeilen)), {"R": (30, 30), "G": (10, 65535), "B": (20, 20)})
         self.assertEqual(farben(fits("", zeilen)), {"": (10, 65535)})
         roh = b"RAW2" + struct.pack("<II", 16, 16) + b"".join(struct.pack("<16H", *r) for r in zeilen); self.assertEqual(farben(roh), {"": (10, 65535)})
+        self.assertEqual(farben(roh + b"SIMPLE=T;BAYERPAT='GBRG';"), {"R": (30, 30), "G": (10, 65535), "B": (20, 20)})
         r = helligkeit.statistik(fits("RGGB", [[700, 800] * 8, [800, 900] * 8] * 8))
         self.assertEqual((r["breite"], r["hoehe"], r["bit"], r["kanaele"][0]["mittel"], r["kanaele"][2]["median"]), (16, 16, 16, 700, 900))
         self.assertEqual([k["satt"] for k in helligkeit.statistik(fits("RGGB", zeilen))["kanaele"]], [0, 0, 100])
@@ -225,6 +226,15 @@ class T(unittest.TestCase):
             if was(): return True
             time.sleep(.02)
         return False
+    def test_gleicher_wert(self):
+        """INDIGO meldet nur Änderungen. Steht das Ziel schon so da, ist Schweigen eine Zusage, sonst ein Fehler."""
+        t = server.telescopius; ind = t.Indigo.__new__(t.Indigo); f = (t.SOLVER[0], t.ZIEL_EIGENSCHAFT)
+        ind.werte = {f: {"state": "Ok", "items": {"RA": 1.5, "DEC": 41.0}}}; ind.meldungen = []; ind._sende = ind._lies = lambda *a, **k: None
+        self.assertEqual(ind.schreibe("Number", *f, {"RA": 1.5, "DEC": 41.0})["DEC"], 41.0)
+        with self.assertRaises(t.Fehler): ind.schreibe("Number", *f, {"RA": 1.5, "DEC": 42.0})
+        ind.werte[f]["state"] = "Alert"
+        with self.assertRaises(t.Fehler): ind.schreibe("Number", *f, {"RA": 1.5, "DEC": 41.0})
+
     def test_fahren(self):
         dec, ra = ("Mount Agent", "MOUNT_MOTION_DEC"), ("Mount Agent", "MOUNT_MOTION_RA")
         Falsch.timeout, server.fahren.LEBENSZEICHEN = .6, .2
@@ -240,62 +250,72 @@ class T(unittest.TestCase):
             self.fahre(4, "O", True); self.assertTrue(self.warte(lambda: welt[ra][2]["EAST"]))  # der Browser verstummt
             t = time.monotonic(); self.assertTrue(self.warte(lambda: not welt[ra][2]["EAST"])); self.assertLess(time.monotonic() - t, 1.5)
             self.assertTrue(self.warte(lambda: server.fahren.FAHRT.nr is None))
+            self.fahre(8, "N", True); self.assertTrue(self.warte(lambda: welt[dec][2]["NORTH"])); self.fahre(8, "N", False)  # gleich die nächste Taste
+            self.assertEqual(self.fahre(9, "W", True), (200, {"faehrt": True})); self.assertTrue(self.warte(lambda: server.fahren.FAHRT.nr is None or server.fahren.FAHRT.nr == 9))
+            self.assertEqual(self.fahre(9, "W", True)[0], 200); self.assertTrue(self.warte(lambda: welt[ra][2]["WEST"])); self.assertFalse(welt[dec][2]["NORTH"])
+            self.fahre(9, "W", False); self.assertTrue(self.warte(lambda: server.fahren.FAHRT.nr is None))
             self.fahre(5, "S", False); self.assertEqual(self.fahre(5, "S", True)[1], {"faehrt": False})  # Loslassen kam zuerst
             self.assertEqual(self.fahre(6, "X", True)[0], 400); self.assertEqual(self.fahre(7, "N", True, Origin="https://boese.example")[0], 403)
             self.assertEqual(welt[dec][2], {"NORTH": False, "SOUTH": False}); self.assertEqual({k for k in geschrieben}, {dec, ra})
         finally: del welt[dec], welt[ra]; geschrieben.clear(); Falsch.timeout = None
-    def kuehle(self, **d):
-        c, t = ruf_json("/kuehlung", d) if d else ruf("/kuehlung"); return c, (json.loads(t) if t.startswith("{") else t)
     @contextlib.contextmanager
     def schnell(self, **k):
-        """Zeitraffer: 1 Grad je 0,1 s statt je 20 s. Waid fragt entsprechend öfter."""
-        neu = {"TAKT": .1, "STABIL": .4, "NACHLAUF": .4, "GEDULD": .8, "STILLSTAND": .6, "AUSFALL": 1.2, "ANTWORT": 1, "MESSEN": .05, "RUHE": .02, "FRAGEN": .03}
+        """Zeitraffer: 0,1 s statt 20 s je Grad. Die Rampe selbst spielt hier INDIGO, Waid sieht nur zu."""
+        neu = {"TAKT": .1, "STABIL": .4, "NACHLAUF": .4, "PAUSE": .4, "GEDULD": .9, "AUSFALL": 1.2, "ANTWORT": .3, "MESSEN": .05, "LANG": .1, "RUHE": .02, "FRAGEN": .03, "NEU": .1}
         K = server.kuehlung; alt = {n: getattr(K, n) for n in neu}
         for n, v in {**neu, **k}.items(): setattr(K, n, v)
-        K.RAMPE = K.Rampe()
+        K.RAMPE = K.Rampe(); K.RAMPE.starte()
         try: yield K
         finally:
-            K.RAMPE.halte(); self.warte(lambda: not K.RAMPE.laeuft, 5); Kamera.da = False
+            K.RAMPE.aus.set(); time.sleep(.15); Kamera.da = False
             for n, v in alt.items(): setattr(K, n, v)
-    def fertig(self, K, sek=12): self.assertTrue(self.warte(lambda: not K.RAMPE.laeuft, sek), K.RAMPE.stand()); return self.kuehle()[1]
+            if os.path.exists(K._merkdatei()): os.remove(K._merkdatei())
+    def sag(self, text): rundruf("CCD_COOLER", text=text)
+    def ziele(self, *l, pause=.1):
+        for x in l: Kamera.ziel = x; rundruf("CCD_TEMPERATURE"); time.sleep(pause)
+    def bereit(self, K, grad, an, **k): Kamera.stecke_an(grad, an, **k); self.assertTrue(self.warte(lambda: K.RAMPE.ist is not None and (not an or K.RAMPE.soll is not None))); time.sleep(.1)
+    def kstand(self): c, t = ruf("/kuehlung"); self.assertEqual(c, 200); return json.loads(t)
+    def fertig(self, K, sek=6): self.assertTrue(self.warte(lambda: K.RAMPE.art and not K.RAMPE.laeuft, sek), K.RAMPE.stand()); return self.kstand()
     def test_kuehlen(self):
         with self.schnell() as K:
-            self.assertEqual(self.kuehle(art="kuehlen", ziel=-10)[0], 409); self.assertFalse(self.kuehle()[1]["laeuft"])  # ohne Kamera
-            Kamera.stecke_an(10.3, False); c, s = self.kuehle(art="kuehlen", ziel=-10); self.assertEqual(c, 200, s)
-            self.assertTrue(self.warte(lambda: K.RAMPE.soll is not None)); s = self.kuehle()[1]
-            self.assertEqual(s["vorschau"][-1][1], -10); self.assertAlmostEqual(s["dauer"], 20 * .1 + .4, delta=.4); self.assertTrue(os.path.exists(K._merkdatei()))
-            self.assertEqual(self.kuehle(art="waermen")[0], 409)  # nur eine Rampe zugleich
-            s = self.fertig(K); self.assertEqual((s["phase"], s["ist"], s["vorschau"]), ("fertig", -10, []), s)
-            self.assertEqual(Kamera.ziele, list(range(10, -11, -1)))  # Grad für Grad, ohne Sprung
-            self.assertGreater(len(s["verlauf"]), 20); self.assertFalse(os.path.exists(K._merkdatei()))
-            self.assertEqual({k for k in geschrieben}, {(Kamera.I, "CCD_TEMPERATURE"), (Kamera.I, "CCD_COOLER")})
-            for d in ({"art": "kuehlen"}, {"art": "kuehlen", "ziel": True}, {"art": "kuehlen", "ziel": -99}, {"art": "kuehlen", "ziel": "x"}, {"art": "x"}): self.assertEqual(self.kuehle(**d)[0], 400, d)
-            self.assertEqual(ruf_json("/kuehlung", {"art": "halt"}, Origin="https://boese.example")[0], 403)
+            self.assertEqual((self.kstand()["laeuft"], self.kstand()["art"]), (False, None))  # ohne Kamera
+            self.bereit(K, 5, False); self.sag("Waid: kuehlen auf -5 Grad"); Kamera.ziel = 5; rundruf("CCD_COOLER", ON=True, OFF=False)
+            self.assertTrue(self.warte(lambda: K.RAMPE.laeuft)); self.ziele(5, 4, 3); s = self.kstand()
+            self.assertEqual((s["art"], s["ziel"], s["eigen"], s["phase"]), ("kuehlen", -5, True, "kuehlen")); self.assertEqual(s["vorschau"][-1][1], -5); self.assertAlmostEqual(s["dauer"], s["t"] + .8 + .4, delta=.4); self.assertTrue(os.path.exists(K._merkdatei()))
+            self.ziele(*range(2, -6, -1)); s = self.fertig(K); self.assertEqual((s["phase"], s["ist"], s["vorschau"], s["text"]), ("fertig", -5, [], "Der Sensor steht stabil bei −5 °C."), s)
+            m = s["messung"]; self.assertGreater(len(m), 5); self.assertGreaterEqual(m[0][0], m[-1][0]); self.assertLess(len(m), len(s["verlauf"])); self.assertEqual(m[-1][1:3], [-5, -5]); self.assertGreater(len(s["verlauf"]), 10); self.assertIn(40, [p[3] for p in s["verlauf"]]); self.assertFalse(os.path.exists(K._merkdatei())); self.assertEqual(geschrieben, [])  # Waid regelt nichts
+            self.assertIn(ruf_json("/kuehlung", {"art": "kuehlen", "ziel": -10})[0], (400, 404))
+    def test_kuehlen_erkannt(self):
+        with self.schnell() as K:  # niemand sagt etwas, das Ziel wandert nur
+            self.bereit(K, 10, True); self.ziele(-10); time.sleep(.1); self.assertFalse(K.RAMPE.laeuft)  # ein Sprung ist keine Rampe
+            Kamera.ziel = 5; self.ziele(5, 4.2, 3.4, 2.6); s = self.kstand(); self.assertEqual((s["laeuft"], s["art"], s["ziel"], s["eigen"]), (True, "kuehlen", None, False), s); self.assertGreater(len(s["verlauf"]), 3)
+            s = self.fertig(K); self.assertEqual((s["phase"], s["ziel"]), ("fertig", 2.6), s)
+        with self.schnell() as K:  # das Kameraskript nennt das Ziel
+            self.bereit(K, 10, True); self.ziele(10); self.sag("Kamera nach 'Aufnahmen': Kuehlung -10 in 10 Minuten, Fensterheizung 2, Luefter 1"); self.ziele(9.5, 9, 8.5); s = self.kstand()
+            self.assertEqual((s["laeuft"], s["ziel"], s["eigen"]), (True, -10, False), s); self.assertAlmostEqual(s["vorschau"][1][1], 8.0); self.assertEqual(s["vorschau"][-1][1], -10)
+            self.sag("Kamera nach 'Planeten': Kuehlung aus, Fensterheizung 0"); s = self.fertig(K); self.assertEqual(s["phase"], "angehalten"); self.assertIn("Konfiguration", s["text"])
     def test_kuehlen_zu_kalt(self):
         with self.schnell() as K:
-            Kamera.stecke_an(5, False, kalt=-3); self.kuehle(art="kuehlen", ziel=-10); s = self.fertig(K)
-            self.assertEqual(s["phase"], "fehler"); self.assertIn("zu kalt", s["text"]); self.assertIn("100 %", s["text"]); self.assertGreaterEqual(min(Kamera.ziele), -5); self.assertTrue(welt[Kamera.I, "CCD_COOLER"][2]["ON"])
+            self.bereit(K, 0, True, kalt=-3); self.sag("Waid: kuehlen auf -10 Grad"); self.ziele(0, -1, -2, -3, -4); self.assertTrue(self.warte(lambda: K.RAMPE.phase == "wartet")); s = self.fertig(K)
+            self.assertEqual(s["phase"], "fehler"); self.assertIn("zu kalt", s["text"]); self.assertIn("100 %", s["text"])
     def test_aufwaermen(self):
-        for aussen, fuehler, ende in ((10, 10.2, 10), (10, 14, 10), (10, None, 10), (-12, -12, -12)):  # Fühler richtig, zu warm, fehlt; Frost
-            with self.subTest(fuehler=fuehler), self.schnell() as K:
-                welt.pop((Kamera.I, "FOCUSER_TEMPERATURE"), None); Kamera.stecke_an(-10, True, aussen=aussen, fuehler=fuehler)
-                c, s = self.kuehle(art="waermen"); self.assertEqual(c, 200, s); s = self.fertig(K)
-                self.assertEqual((s["phase"], s["text"]), ("fertig", "Die Kamera kann vom Strom."), s); self.assertFalse(welt[Kamera.I, "CCD_COOLER"][2]["ON"])
-                self.assertEqual(Kamera.ziele, sorted(Kamera.ziele)); self.assertEqual(Kamera.ziele[0], min(-10, aussen)); self.assertLessEqual(max(Kamera.ziele), ende + 5); self.assertGreaterEqual(max(Kamera.ziele), ende)
-                aus = [p for p in s["verlauf"] if p[1] is None]; self.assertGreaterEqual(aus[-1][0] - aus[0][0], .3)
-                self.assertEqual(self.kuehle(art="waermen")[0], 409)  # Kühlung ist schon aus
-    def test_kuehlung_stoerungen(self):
-        def los(art="kuehlen"): K.RAMPE = K.Rampe(); Kamera.stecke_an(10 if art == "kuehlen" else -10, art != "kuehlen"); c, s = self.kuehle(**{"art": art, **({"ziel": -10} if art == "kuehlen" else {})}); self.assertEqual(c, 200, s); self.assertTrue(self.warte(lambda: len(Kamera.ziele) > 4))
         with self.schnell() as K:
-            los(); Kamera.ziel = -25; s = self.fertig(K); self.assertIn("woanders auf −25 °C", s["text"]); self.assertEqual(Kamera.ziel, -25)
-            los(); welt[Kamera.I, "CCD_COOLER"][2].update(ON=False, OFF=True); self.assertIn("woanders ausgeschaltet", self.fertig(K)["text"])
-            los(); self.kuehle(art="halt"); s = self.fertig(K); self.assertEqual(s["phase"], "angehalten"); self.assertEqual(Kamera.ziel, round(s["ist"])); self.assertTrue(welt[Kamera.I, "CCD_COOLER"][2]["ON"])
-            los("waermen"); welt[Kamera.I, "AGENT_START_PROCESS"] = ["Switch", "Busy", {"EXPOSURE": True}]; self.assertIn("Aufnahme", self.fertig(K)["text"]); self.assertTrue(welt[Kamera.I, "CCD_COOLER"][2]["ON"])
-            self.assertEqual(self.kuehle(art="kuehlen", ziel=-10)[0], 409)  # während der Aufnahme
-            los(); t = welt.pop((Kamera.I, "CCD_TEMPERATURE")); K.RAMPE.ind.werte.pop((Kamera.I, "CCD_TEMPERATURE"), None); s = self.fertig(K); self.assertEqual(s["phase"], "fehler"); self.assertIn("antwortet nicht", s["text"]); welt[Kamera.I, "CCD_TEMPERATURE"] = t
-            los(); K.RAMPE.ind.s.shutdown(socket.SHUT_RDWR); self.assertEqual(self.fertig(K)["phase"], "fertig")  # Verbindung bricht ab, Waid verbindet neu
-            with open(K._merkdatei(), "w") as f: json.dump({"art": "kuehlen", "ziel": -10}, f)
-            K.RAMPE = K.Rampe(); s = self.kuehle()[1]; self.assertEqual((s["laeuft"], s["phase"]), (False, "fehler")); self.assertIn("neu gestartet", s["text"]); os.remove(K._merkdatei())
+            self.bereit(K, -3, True); self.sag("Waid: waermen auf 10 Grad"); self.ziele(-3, 0, 3, 6, 9, 10); self.assertEqual(self.kstand()["art"], "waermen")
+            rundruf("CCD_COOLER", ON=False, OFF=True); self.assertTrue(self.warte(lambda: K.RAMPE.phase == "nachlauf")); s = self.fertig(K); self.assertEqual((s["phase"], s["text"]), ("fertig", "Die Kamera kann vom Strom."), s)
+            self.assertGreater(len([p for p in s["verlauf"] if p[1] is None]), 2)
+        with self.schnell() as K:  # die Nachtsequenz sagt nichts, in Schritten von 3 Grad
+            self.bereit(K, -9, True); self.ziele(-6, -3, 0); self.assertEqual((self.kstand()["art"], self.kstand()["laeuft"]), ("waermen", True))
+            welt.pop((Kamera.I, "CCD_COOLER")); rundruf_weg = [l.wfile.write(json.dumps({"deleteProperty": {"device": Kamera.I, "name": "CCD_COOLER"}}).encode()) for l in Falsch.leitungen if not l.wfile.closed]
+            s = self.fertig(K); self.assertEqual(s["phase"], "fehler"); self.assertIn("antwortet nicht", s["text"])
+    def test_kuehlung_stoerungen(self):
+        def los(): K.RAMPE.art = None; self.bereit(K, 5, True); self.sag("Waid: kuehlen auf -10 Grad"); self.ziele(5, 4, 3, 2); self.assertTrue(K.RAMPE.laeuft)
+        with self.schnell() as K:
+            los(); self.ziele(-25); self.assertIn("auf −25 °C gestellt", self.fertig(K)["text"])
+            los(); rundruf("CCD_COOLER", ON=False, OFF=True); s = self.fertig(K); self.assertEqual(s["phase"], "fehler"); self.assertIn("beim Abkühlen ausgeschaltet", s["text"])
+            los(); self.sag("Waid: Rampe angehalten"); s = self.fertig(K); self.assertEqual(s["phase"], "angehalten"); self.assertIn("Angehalten", s["text"])
+            los(); self.sag("Waid: waermen auf 10 Grad"); time.sleep(.1); s = self.kstand(); self.assertEqual((s["laeuft"], s["art"]), (True, "waermen"))  # die neue Rampe löst die alte ab
+            los(); [l.connection.shutdown(socket.SHUT_RDWR) for l in list(Falsch.leitungen)[-1:]]; self.ziele(1, 0, -1, -2); self.assertTrue(K.RAMPE.laeuft); self.assertEqual(self.kstand()["ziel"], -10)  # Verbindung bricht ab, Waid verbindet neu
+            K.RAMPE.aus.set(); time.sleep(.15); K.RAMPE = K.Rampe(); K.RAMPE.starte(); self.assertTrue(self.warte(lambda: K.RAMPE.laeuft)); s = self.kstand(); self.assertEqual((s["art"], s["ziel"], s["eigen"]), ("kuehlen", -10, True))  # Waid startet mitten in der Rampe neu
     @contextlib.contextmanager
     def fokus(self):
         A, I = server.autofokus, "Imager Agent"; alt = A.FRAGEN, A.PAUSE, A.STARTFRIST; A.FRAGEN, A.PAUSE, A.STARTFRIST = .1, .1, .6
@@ -395,8 +415,29 @@ class T(unittest.TestCase):
         self.assertIn("Plan der Session", ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"})[1])
         p = self.stand()["plan"]; self.assertEqual((p["name"], p["ra"], p["dec"], p["pa"], p["anzahl"], p["zeit"], p["gain"], p["weg"]), ("M 31", .7123, 41.26875, 35, 30, 180, 100, "serie"))
         ruf("/telescopius/uebernehmen", {**M31, "ra": "99", "wahl": "nur-solver"}); self.assertEqual(self.stand()["plan"]["ra"], .7123)
+    def test_namen_nur_einmal(self):
+        """Alle Skripte der Session teilen sich einen Namensraum: Ein doppelter Funktionsname überschreibt den ersten ohne Meldung."""
+        namen = {}
+        for datei in re.findall(r'<script src="/([\w.-]+\.js)"', ruf("/session")[1]):
+            innen = False
+            for z in ruf("/" + datei)[1].splitlines():
+                if re.match(r"const \w+=\((?:async )?\(\)=>\{", z): innen = "})();" not in z
+                elif innen and z.startswith("})();"): innen = False
+                m = None if innen else re.match(r"(?:async )?function (\w+)", z)
+                if m: namen.setdefault(m[1], []).append(datei)
+        self.assertGreater(len(namen), 50); self.assertEqual({n: d for n, d in namen.items() if len(d) > 1}, {})
+
+    def test_planung_neu(self):
+        t = ruf("/")[1]; plan = t[t.index('<form id="plan"'):t.index("</form>")]
+        for n in ("temp", "gain", "offset"): self.assertNotIn(f'name="{n}"', plan)  # stehen bei der Kamera unter „Geräte“
+        self.assertIn("kein Rad", ruf("/session.js")[1]); self.assertIn("belichtbar", ruf("/ablauf.js")[1]); self.assertNotIn("Nacht übrig", ruf("/ablauf.js")[1]); self.assertIn('id="planablauf"', plan)
+        for x in ("function nachtText", "function zeigerFeld", "function azimut", "function ortText", "Standort ${ortText()}"): self.assertIn(x, ruf("/ablauf.js")[1])
+        self.assertNotIn("konfig", plan); self.assertIn('id="konfig"', t[t.index('<div id="geraete"'):]); self.assertIn('id="planimport"', t)
+        for pfad, art in (("/ziel.js", "function leseExport"), ("/session.js", "function trageEin"), ("/session.js", "function paar"), ("/gemeinsam.js", "function standort"), ("/ablauf.js", "himmel("), ("/kuehlung.js", "leistung"), ("/session.js", "const KALPLAN")): self.assertIn(art, ruf(pfad)[1], art)
+        t = ruf("/nachtsequenz.js")[1]; p = t[t.index("function pruefe(c,p)"):t.index("function pruefeGeraete")]
+        self.assertIn("planGrund(p)", p); self.assertNotIn("=grund(p)", p); self.assertNotIn("eine andere Fassung", t)  # fehlende Geräte meldet erst der nächste Schritt
     def test_kalibrierung(self):
-        for pfad, art in (("/menue.js", "/session?kalibrierung"), ("/kalibrierung", "kalibrierung.js"), ("/kalibrierung.js", "PREVIEW_1"), ("/gemeinsam.js", "function pruefKamera"), ("/gemeinsam.js", "AGENT_WHEEL_FILTER"), ("/kalibrierung", 'name="filter"'), ("/session", 'name="filter"'), ("/app.css", ".liste")): self.assertIn(art, ruf(pfad)[1])
+        for pfad, art in (("/menue.js", "/?kalibrierung"), ("/kalibrierung", "kalibrierung.js"), ("/kalibrierung.js", "PREVIEW_1"), ("/gemeinsam.js", "function pruefKamera"), ("/gemeinsam.js", "AGENT_WHEEL_FILTER"), ("/kalibrierung", 'name="filter"'), ("/session", 'name="filter"'), ("/app.css", ".liste")): self.assertIn(art, ruf(pfad)[1])
         self.assertEqual(self.stand('{"kal": {"COUNT": 1}, "kalwahl": {}, "bilder": {}, "flats": {"D1": {"zeit": 1.5}}}'), 200)
         self.assertEqual(self.stand('{"kal": null, "kalwahl": null, "bilder": null, "flats": null}'), 200); self.assertEqual(self.stand('{"flats": 3}'), 400)
     def test_system(self):
@@ -420,6 +461,9 @@ class T(unittest.TestCase):
             Kamera.stecke_an(-10, True); welt["Imager Agent", "AGENT_START_PROCESS"][1] = "Busy"; welt["Mount Agent", "MOUNT_PARK"] = ["Switch", "Ok", {"PARKED": False, "UNPARKED": True}]
             t = " ".join(hole()["hinweise"]["system"])
             for s in ("nimmt gerade auf", "gekühlt", "nicht geparkt"): self.assertIn(s, t)
+            welt["Mount Agent", "MOUNT_PARK"] = ["Switch", "Busy", {"PARKED": True, "UNPARKED": False}]; self.assertIn("fährt noch zur Parkposition", " ".join(server.system._indigo()))
+            with urllib.request.urlopen(BASIS + "/session/stand") as r: self.assertEqual(r.headers["X-Waid"], S.VERSION)
+            self.assertEqual(S.VERSION, S._version()); self.assertIn("pruefeVersion", ruf("/gemeinsam.js")[1])
             self.assertEqual(json.loads(ruf("/system?kurz")[1]), {"start": S.START}); self.assertIn("System herunterfahren", ruf("/menue.js")[1])
         finally:
             S._logind, S._beende = alt[:2]; os.environ.pop("WAID_DIENST", None); Kamera.da = False
@@ -456,7 +500,7 @@ class T(unittest.TestCase):
             geschrieben.clear(); pruefe(SP.Guidinglog()); self.assertEqual(geschrieben, [])
             lege(protokolle=False); g = SP.Guidinglog(); pruefe(g); self.assertEqual(geschrieben, [])  # in A1 eingeschaltet bleibt es an
             g.aus = True; pruefe(g); self.assertFalse(welt[SP.FEATURES][2]["ENABLE_LOGGING"])
-            t = ruf("/session")[1]; self.assertIn("/speicher.js", t); self.assertIn('id="speicherfenster"', t); self.assertIn("Auswerfen gesperrt", ruf("/speicher.js")[1]); self.assertIn("/session?speicher", ruf("/menue.js")[1])
+            t = ruf("/session")[1]; self.assertIn("/speicher.js", t); self.assertIn('id="speicherfenster"', t); self.assertIn("Auswerfen gesperrt", ruf("/speicher.js")[1]); self.assertIn("/?speicher", ruf("/menue.js")[1])
             with open(os.path.join(server.ORDNER, "..", "waid.rules"), encoding="utf-8") as f: regel = f.read()
             for t in SP.TATEN: self.assertIn(t, regel)
         finally:
@@ -527,7 +571,7 @@ class T(unittest.TestCase):
             open(stick["path"], "w").close(); steckt["usb"] = weg; s = tu("anwenden"); self.assertEqual((s["aktiv"], s["verloren"]), ("usb", None))
             tu("intern"); stick["fstype"] = "ntfs"; s = tu("usb"); self.assertIn("Format ntfs", s["ergebnis"]["fehler"]); stick["fstype"] = "vfat"
             schreibe(H.FSTAB, "UUID=BB-2 /home/x/Dokumente exfat nofail 0 0\n"); self.assertFalse(tu("anwenden")["ziele"]["usb"]["da"]); self.assertIn("nichts Passendes", tu("usb")["ergebnis"]["fehler"])
-            schreibe(H.FSTAB, ""); stick["mountpoints"] = ["/srv"]; self.assertFalse(tu("anwenden")["ziele"]["usb"]["da"]); stick["mountpoints"] = ["/media/x/S"]; self.assertEqual(tu("usb")["aktiv"], "usb"); self.assertIn(("umount", "/media/x/S"), rufe)
+            schreibe(H.FSTAB, ""); stick["mountpoints"] = ["/srv"]; u = tu("anwenden")["ziele"]["usb"]; self.assertFalse(u["da"]); self.assertIn("„/srv“", u["belegt"]); stick["mountpoints"] = ["/media/x/S"]; self.assertEqual(tu("usb")["aktiv"], "usb"); self.assertIn(("umount", "/media/x/S"), rufe)
             self.assertFalse(tu("protokolle-aus")["protokolle"]); vorher = inhalt("waid"); tu("logs"); self.assertEqual(inhalt("waid"), vorher); self.assertEqual(H.haupt("rm"), 2)
         finally:
             for n, w in alt.items(): setattr(H, n, w)
@@ -549,6 +593,22 @@ class T(unittest.TestCase):
         self.assertGreater(B.messe(bild(4, rot=9))["groesse"], B.messe(bild(4))["groesse"] + .3)  # nur Rot unscharf
         leer = B.messe(bild(6, 0)); self.assertEqual((leer["groesse"], leer["sterne"]), (None, 0))
         with self.assertRaises(z.Fehler): B.messe(b"nichts")
+        # Drift: Versatz zum ersten Bild, auch nach dem Meridianflip, und bei einem neuen Ziel von vorn
+        zufall = random.Random(3); feld = [6000, 4000]
+        himmel = lambda n: [(zufall.uniform(300, 5700), zufall.uniform(300, 3700)) for _ in range(n)]  # noqa: E731
+        def sicht(orte, dx=0, dy=0, kopf=False, fehlt=0):
+            l = [(6000 - x if kopf else x, 4000 - y if kopf else y) for x, y in orte[fehlt:]]; vz = -1 if kopf else 1
+            return {"feld": feld, "orte": [(x + vz * dx + zufall.gauss(0, .3), y + vz * dy + zufall.gauss(0, .3)) for x, y in l] + himmel(fehlt)}
+        ziel, zwei = himmel(80), himmel(80)
+        for a in ({}, {"dx": 7, "dy": -4}, {"dx": 412, "dy": 90, "fehlt": 40}, {"dx": -30, "dy": 55, "kopf": True}):
+            v = B.versatz(sicht(ziel), sicht(ziel, **a)); self.assertAlmostEqual(v[0], a.get("dx", 0), delta=.6); self.assertAlmostEqual(v[1], a.get("dy", 0), delta=.6)
+        self.assertIsNone(B.versatz(sicht(ziel), sicht(zwei))); self.assertIsNone(B.versatz(sicht(ziel), {"feld": feld, "orte": ziel[:9]}))
+        k = B.Kontrolle()
+        def drift(t, bild): d = {"t": t, **bild}; k._drift(d); self.assertNotIn("orte", d); return d.get("versatz"), d.get("erstes")
+        self.assertEqual(drift(1000, sicht(ziel)), ([0, 0], 1000)); self.assertAlmostEqual(drift(2000, sicht(ziel, 20))[0][0], 20, delta=.6)
+        self.assertEqual(drift(3000, sicht(himmel(80))), (None, None)); self.assertEqual(drift(4000, sicht(ziel, 25))[1], 1000)  # ein misslungenes Bild ändert nichts
+        self.assertEqual(drift(5000, sicht(zwei)), (None, None)); self.assertEqual(drift(6000, sicht(zwei, 3))[1], 5000)  # neues Ziel
+        self.assertEqual(drift(6000 + B.PAUSE * 1000 + 1, sicht(zwei, 50))[0], [0, 0])  # nächste Nacht
         # Beobachten: nur fertige Lights einer Serie, das neueste gewinnt
         alt, lauf = z.SICHERUNG, B.subprocess.run; z.SICHERUNG = tempfile.mkdtemp(); k = B.Kontrolle(); K = "Imager Agent"
         def p(state="Ok", **i): return {"state": state, "items": i}
@@ -564,6 +624,20 @@ class T(unittest.TestCase):
             antwort = [types.SimpleNamespace(returncode=0, stdout=b'{"groesse": 5.5, "sterne": 900, "himmel": 300}', stderr=b"")]; B.subprocess.run = lambda *a, **k: antwort[0]
             k.auftrag = "/blob/0x1.fits", {"t": 1}; k.rechne(); k.auftrag = "/blob/0x2.fits", {"t": int(time.time() * 1000)}; k.rechne(); k.rechne()
             s = k.stand(); self.assertEqual((len(s["bilder"]), s["bilder"][0]["sterne"], s["rechnet"]), (1, 900, False)); self.assertEqual(B.Kontrolle().bilder, s["bilder"])  # die alte Nacht ist weg, der Rest überlebt einen Neustart
+            # Läufe: Eine Serie ist einer, eine Sequenz mit mehreren Serien auch, die Drift beginnt jeweils von vorn
+            uhr_, zeit_ = B.time.time, [5e9]; B.time.time = lambda: zeit_[0]
+            try:
+                def da(j, serie, seq=None, k_=None):
+                    x = k_ or k; zeit_[0] += 1; w[B.START] = p("Busy" if serie else "Ok", EXPOSURE=serie); w.pop(B.SEQUENZ, None)
+                    if seq is not None: w[B.SEQUENZ] = p("Busy" if seq else "Ok")
+                    x.ereignis(w, B.START, j); return x.lauf
+                da(300, False, False); e = da(301, True, False); self.assertEqual(da(302, True, False), e); self.assertEqual(fertig(jetzt=302)[1]["lauf"], e); self.assertEqual(da(303, False, False), e)
+                q = da(304, False, True); self.assertGreater(q, e); self.assertEqual({da(305, True, True), da(306, False, True), da(307, True, True), da(308, False, False)}, {q})
+                n = da(309, True); self.assertGreater(n, q); self.assertEqual((da(310, False), da(312, True)), (n, n)); da(313, False); da(330, False); self.assertGreater(da(331, True), n)  # ohne Wert der Sequenz zählt erst eine längere Ruhe
+                k.bilder = [{"t": zeit_[0] * 1000, "lauf": 7}]; k._datei(); open(k._datei(), "w").write(json.dumps(k.bilder))
+                self.assertEqual(da(1, True, False, B.Kontrolle()), 7); zeit_[0] += B.WEITER + 5; self.assertGreater(da(1, True, False, B.Kontrolle()), 7)  # Neustart von Waid
+            finally: B.time.time = uhr_
+            k.erstes = k.anderes = None; drift(1000, {**sicht(ziel), "lauf": 1}); self.assertEqual(drift(2000, {**sicht(ziel, 20), "lauf": 2}), ([0, 0], 2000))
             antwort[0] = types.SimpleNamespace(returncode=1, stdout=b"", stderr=b"kaputt"); k.auftrag = "/blob/0x3.fits", {"t": 5}; k.rechne(); self.assertEqual((len(k.bilder), k.rechnet), (1, False))
         finally: z.SICHERUNG, B.subprocess.run = alt, lauf
         r = subprocess.run([sys.executable, "-I", "-B", B.__file__, "/etc/passwd"], capture_output=True); self.assertEqual(r.returncode, 1); self.assertIn("kein lesbares Bild", r.stderr.decode())
@@ -572,7 +646,7 @@ class T(unittest.TestCase):
     def test_bahtinov(self):
         """Fokusfehler mit Maske: Größe und Vorzeichen stimmen, ohne Maske gibt es kein Ergebnis."""
         import math, random, bahtinov as B
-        def bild(versatz, winkel=70, maske=True, mitte=(330, 290), breite=640, hoehe=560):
+        def bild(versatz, winkel=70, maske=True, mitte=(330, 290), breite=640, hoehe=560, mal=1):
             zufall = random.Random(2); a = [zufall.gauss(600, 10) for _ in range(breite * hoehe)]; cx, cy = mitte; linien = []
             for i, d in enumerate((0, 13, -13)):
                 t = math.radians(winkel + d); v = versatz if i == 0 else 0; linien.append((cx - v * math.sin(t), cy + v * math.cos(t), math.sin(t), math.cos(t)))
@@ -582,11 +656,12 @@ class T(unittest.TestCase):
                     if r < 230:
                         s = 60000 * math.exp(-r * r / 40)
                         if maske: s += sum(9000 * math.exp(-r / 60) * math.exp(-((y - py) * c - (x - px) * s_) ** 2 / 8) for px, py, s_, c in linien)
-                        a[y * breite + x] += s
+                        a[y * breite + x] += mal * s
             return b"RAW2" + struct.pack("<II", breite, hoehe) + struct.pack(f"<{len(a)}H", *(min(65535, max(0, int(v))) for v in a))
         for v, w in ((0, 70), (2.4, 70), (-1.6, 20), (1.2, 178)):
             r = B.messe(bild(v, w)); vz = -1 if abs(r["winkel"] - w) > 90 else 1
             self.assertAlmostEqual(r["versatz"] * vz, v, delta=.25); self.assertAlmostEqual((r["winkel"] - w + 90) % 180 - 90, 0, delta=.5); self.assertAlmostEqual(r["seite"], 13, delta=.5)
+        self.assertEqual([B.messe(bild(0, mal=m))["satt"] for m in (1, 1.6, 30)], [False, False, True])  # ein ausgebrannter Kern allein stört nicht
         for d in (bild(0, maske=False), bild(0, mitte=(50, 50)), b"nichts"):
             with self.assertRaises(z.Fehler): B.messe(d)
         alt = B.subprocess.run
@@ -595,7 +670,61 @@ class T(unittest.TestCase):
             c, t = ruf("/bahtinov?bild=/blob/0x12.raw")[:2]; self.assertEqual((c, json.loads(t)["versatz"]), (200, 1.5))
             antwort.stdout = json.dumps({"fehler": B.KEINE}).encode(); c, t = ruf("/bahtinov?bild=/blob/0x12.raw")[:2]; self.assertEqual(c, 400); self.assertIn("Bahtinov", json.loads(t)["fehler"])
         finally: B.subprocess.run = alt
-        self.assertEqual(ruf("/bahtinov?bild=/etc/passwd")[0], 400); self.assertEqual(ruf("/maske.js")[0], 200); self.assertIn('id="maskfenster"', ruf("/session")[1])
+        self.assertEqual(ruf("/bahtinov?bild=/etc/passwd")[0], 400); self.assertEqual(ruf("/maske.js")[0], 200); self.assertEqual(ruf("/fokusstern.js")[0], 200); self.assertIn('id="maskfenster"', ruf("/session")[1])
+
+    def test_handfokus(self):
+        """Sterngröße von winzig bis weit unscharf, heiße Pixel zählen nicht, der gezeigte Stern bleibt derselbe."""
+        import math, random, handfokus as H
+        def bild(sigma=0, ring=0, orte=((200, 150, 1), (330, 220, .6), (120, 260, .4)), heiss=60, b=448, h=384, hell=900):
+            zufall = random.Random(3); a = [zufall.gauss(12, 2) for _ in range(b * h)]
+            for _ in range(heiss): a[zufall.randrange(b * h)] = 250
+            for x, y, f in orte:
+                r = int(ring + 6 + 5 * sigma); t = []
+                for v in range(y - r, y + r + 1):
+                    for u in range(x - r, x + r + 1):
+                        d = math.hypot(u - x - .3, v - y); t.append((v * b + u, (.35 * ring < d < ring) * 1. if ring else math.exp(-d * d / 2 / sigma ** 2)))
+                s = sum(w for _, w in t)
+                for i, w in t: a[i] += hell * f * w / s
+            return b"RAW1" + struct.pack("<II", b, h) + bytes(min(255, max(0, int(v + .5))) for v in a)
+        for soll, k in ((1.75, {"sigma": .7, "hell": 500}), (3.76, {"sigma": 1.5, "hell": 1800}), (7.5, {"sigma": 3, "hell": 7000}), (26.2, {"ring": 18, "hell": 30000})):
+            r = H.messe(bild(**k)); self.assertAlmostEqual(r["hfd"], soll, delta=.12 * soll, msg=k); self.assertFalse(r["satt"])
+        d = bild(1.5, hell=1800); r = H.messe(d); self.assertAlmostEqual(r["x"], 200.3, delta=.5); self.assertEqual(r["sterne"], 3)
+        self.assertAlmostEqual(H.messe(d, (333, 218))["x"], 330.3, delta=.5); self.assertEqual(len(__import__("base64").b64decode(r["bild"])), r["n"] ** 2)
+        self.assertTrue(H.messe(bild(1.5, hell=60000))["satt"])
+        schwach = random.Random(5); rauschen = b"RAW2" + struct.pack("<II", 1024, 768) + struct.pack("<786432H", *(max(0, int(schwach.gauss(771, 7))) + (schwach.random() < 3e-4) * schwach.randrange(9000) for _ in range(786432)))
+        for d in (bild(1, orte=()), rauschen, rauschen + b"SIMPLE=T;BAYERPAT='RGGB';", b"nichts"):
+            with self.assertRaises(z.Fehler): H.messe(d)
+        for p in ("bild=/etc/passwd", "bild=/blob/0x1.raw&x=nan&y=1", "bild=/blob/0x1.raw&x=a&y=1"): self.assertEqual(ruf("/sterne?" + p)[0], 400, p)
+    def test_auswertung_als_programm(self):
+        """Die Auswertungen laufen als eigener Prozess: Sie müssen ihre Module finden und das Bild wirklich laden und messen."""
+        import http.server, bahtinov, handfokus, telescopius
+        bild = b"RAW1" + struct.pack("<II", 320, 256) + bytes(min(255, 10 + (x * 7 + y * 3) % 5 + int(200 * 2.718 ** (-((x - 160) ** 2 + (y - 128) ** 2) / 5))) for y in range(256) for x in range(320))
+        class Blob(http.server.BaseHTTPRequestHandler):
+            def do_GET(self): self.send_response(200); self.send_header("Content-Length", str(len(bild))); self.end_headers(); self.wfile.write(bild)
+            def log_message(self, *a): pass
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Blob); threading.Thread(target=s.serve_forever, daemon=True).start()
+        alt = {k: os.environ.get(k) for k in ("INDIGO_HOST", "INDIGO_PORT")}; os.environ.update(INDIGO_HOST="127.0.0.1", INDIGO_PORT=str(s.server_port))
+        try:
+            r = handfokus.pruefe("/blob/0x1.raw"); self.assertAlmostEqual(r["x"], 160, delta=.5); self.assertEqual(r["sterne"], 1); self.assertAlmostEqual(handfokus.pruefe("/blob/0x1.raw", (160, 128))["y"], 128, delta=.5)
+            with self.assertRaises(z.Fehler) as f: bahtinov.pruefe("/blob/0x1.raw")
+            self.assertNotIn("gescheitert", str(f.exception)); self.assertEqual(f.exception.zusatz["n"], 260)
+            bild = b"RAW2" + struct.pack("<II", 600, 400) + bytes(b % 7 for b in range(480000)); c, d = ruf("/sterne?bild=/blob/0x1.raw")[:2]; d = json.loads(d)
+            self.assertEqual(c, 400); self.assertIn("Kein Stern", d["fehler"]); roh = __import__("base64").b64decode(d["bild"]); self.assertEqual(len(roh), 260 ** 2); self.assertEqual(max(roh[:260 * 40]), 0); self.assertGreater(max(roh), 20)
+        finally:
+            for k, v in alt.items(): os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+            s.shutdown(); s.server_close()
+    def test_guidebelichtung_zurueck(self):
+        import handfokus as H
+        E, alt = H.SERIE, H.STARTFRIST; H.STARTFRIST = .4; welt[H.PROZESS] = ["Switch", "Ok", {"PREVIEW_1": False}]; welt[E] = ["Number", "Ok", {"EXPOSURE": 2}]
+        try:
+            with self.fokus() as m:
+                H.RUECK = H.Rueckstellung(); m.mithoerer = H.BEOBACHTET, H.RUECK.pruefe
+                self.assertEqual(ruf_json("/guidebelichtung", {"ALT": 2, "FOKUS": .5})[0], 200); rundruf(E[1], g=E[0], EXPOSURE=.5)
+                ruf_json("/guidebelichtung", {"ALT": .5, "FOKUS": 1}); self.assertEqual(H.RUECK.merke, {"ALT": 2, "FOKUS": 1})  # vergisst die erste nicht
+                rundruf(E[1], g=E[0], EXPOSURE=1); rundruf(H.PROZESS[1], "Busy", g=E[0], PREVIEW_1=True); time.sleep(.7); self.assertEqual(welt[E][2]["EXPOSURE"], 1); rundruf(H.PROZESS[1], "Ok", g=E[0], PREVIEW_1=False)
+                self.assertTrue(self.warte(lambda: welt[E][2]["EXPOSURE"] == 2)); self.assertTrue(self.warte(lambda: not os.path.exists(H._merkdatei())))
+                for d in ({}, {"ALT": "x", "FOKUS": 1}, {"ALT": 1, "FOKUS": -1}): self.assertEqual(ruf_json("/guidebelichtung", d)[0], 400, d)
+        finally: H.STARTFRIST = alt; welt.pop(E, None); welt.pop(H.PROZESS, None)
 
     def test_mitteilungen(self):
         """Einstellungen, Versand an einen nachgebauten Pushover-Dienst und die Störungen, die etwas auslösen."""
@@ -646,6 +775,15 @@ class T(unittest.TestCase):
             lauf(300, bild=False); self.assertEqual(titel(), [("Aufnahme steht oder bricht ab", "2")]); lauf(90); titel()
             w[K, "FILTER_CCD_LIST"] = e(NONE=True, Kamera=False); lauf(10); self.assertEqual(titel(), [("Gerät getrennt", "2")]); w[K, "FILTER_CCD_LIST"] = e(NONE=False, Kamera=True); lauf(90); titel()
             sp[0] = {"da": True, "verloren": {"medium": "sd"}}; lauf(3); self.assertEqual(titel(), [("Speicherziel ausgefallen oder voll", "2")]); sp[0] = {"da": False}; lauf(90); titel()
+            # Flip: Die Serie ruht, das Guiding ist aus. Das ist kein Alarm, erst wenn er nicht zum Ende kommt
+            L = B, "AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY"; w[K, "AGENT_PAUSE_PROCESS"] = e("Busy", PAUSE_AFTER_TRANSIT=True); w[G, P] = e(GUIDING=False); w[L]["items"]["HA"] = 23.9
+            lauf(600, None, False); self.assertEqual(titel(), []); ind.meldungen.append("Meridian flip finished"); m.ereignis(ind, L); self.assertEqual(titel(), [])  # Meridian steht auf aus
+            m.arten["meridian"] = "still"; ind.meldungen.append("Meridian flip finished"); m.ereignis(ind, L); self.assertEqual(titel(), [("Meridian und Flip", "-1")]); w[L]["items"]["HA"] = .4; lauf(590, None, False); self.assertEqual(titel(), []); lauf(80, None, False); self.assertEqual(titel(), [("Aufnahme steht oder bricht ab", "2")])
+            m.arten["meridian"] = "aus"; w[K, "AGENT_PAUSE_PROCESS"] = e(PAUSE_AFTER_TRANSIT=False); w[G, P] = e("Busy", GUIDING=True); w[L]["items"]["HA"] = 20; lauf(90); titel(); ind.meldungen.append("Focusing failed"); m.ereignis(ind, L); self.assertEqual(titel(), [("Autofokus misslungen", "0")])
+            # Sequenz, die nach einem Fehler aufräumt und dann mit „Ok“ endet
+            serie(False); lauf(10); titel(); w[S, "SEQUENCE_STATE"] = e("Busy"); w[B, "MOUNT_PARK"] = e(PARKED=False); lauf(70); titel(); ind.meldungen += ["Meridian flip failed (due to slew failure)", "Recovered from failure at recovery point #1"]; lauf(3)
+            self.assertEqual({x for x, _ in titel()}, {"Aufnahme steht oder bricht ab", "Montierung in Gefahr"}); w[B, "MOUNT_PARK"] = e(PARKED=True); w[S, "SEQUENCE_STATE"] = e("Ok"); lauf(10); m.verschicke(); t = [x[1]["message"] for x in post if x[1].get("title") == "Aufnahmen fertig"]; post.clear()
+            self.assertEqual(t, ["Die Sequenz (M31) ist nach einem Fehler vorzeitig beendet. Die Montierung ist geparkt."]); m.flip = 0.0; del w[S, "SEQUENCE_STATE"]; lauf(90); m.verschicke(); post.clear(); serie(True); lauf(90); m.verschicke(); post.clear()
             # Ende: fertig, Fehler, selbst abgebrochen
             serie(False); lauf(10); self.assertEqual(titel(), [("Aufnahmen fertig", "0")])
             serie(True); lauf(90); serie(False, "Alert"); lauf(10); self.assertEqual(titel(), [("Aufnahme steht oder bricht ab", "2")])
@@ -654,8 +792,23 @@ class T(unittest.TestCase):
             # Ohne Internet bleibt es liegen und kommt später, nach 15 min verfällt es
             M.ADRESSE, gut = "http://127.0.0.1:1", M.ADRESSE; m.melde("fertig", "x"); self.assertEqual(titel(), []); self.assertIn("nicht erreichbar", m.stand()["letzte"]["text"]); M.ADRESSE = gut; self.assertEqual(titel(), []); uhr[0] += 31; self.assertEqual(len(titel()), 1)
             m.melde("fertig", "x"); uhr[0] += 901; self.assertEqual(titel(), [])
-            einst({"an": False}); m.melde("stern", "x"); self.assertEqual(titel(), []); self.assertIn('id="mitfenster"', ruf("/session")[1]); [self.assertIn(x, ruf(p)[1]) for p, x in (("/session", 'id="montfenster"'), ("/montierung.js", "HOMEPARK"), ("/menue.js", 'data-mont="HOMEPARK"'))]; self.assertEqual(ruf_json("/session/stand", {"home": "west", "parkpos": {"HA": 6, "DEC": 90}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"home": None, "parkpos": None})[0], 200); self.assertIn("Benutzerschlüssel", ruf("/mitteilungen.js")[1])
+            einst({"an": False}); m.melde("stern", "x"); self.assertEqual(titel(), []); self.assertIn('id="mitfenster"', ruf("/session")[1]); [self.assertIn(x, ruf(p)[1]) for p, x in (("/session", 'id="montfenster"'), ("/montierung.js", "parkIndigo"), ("/montierung.js", "MOUNT_PARK_SET"), ("/menue.js", 'data-mont="HIER"'), ("/menue.js", 'data-mont="HOMEPARK"'), ("/menue.js", 'data-mont="PARK"'), ("/menue.js", "/?parken"), ("/menue.js", "/?neu"))]; self.assertEqual(ruf_json("/session/stand", {"home": "west", "parkpos": {"HA": 6, "DEC": 90}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"home": None, "parkpos": None})[0], 200); self.assertIn("Benutzerschlüssel", ruf("/mitteilungen.js")[1])
         finally: M.ADRESSE, M.MITTEILUNGEN, M.time, M.speicher.stand, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
+
+    def test_nullen(self):
+        """Montierung nullen: Datei und Fenster sind da, der Zwischenstand übersteht ein Neuladen."""
+        self.assertIn('id="nullfenster"', ruf("/session")[1]); self.assertIn("MOUNT_ALIGNMENT_RESET", ruf("/neustart.js")[1]); self.assertIn("NULLEN.vergleiche", ruf("/polar.js")[1]); self.assertIn("paIdeal", ruf("/polar.js")[1]); self.assertIn("/?nullen", ruf("/menue.js")[1]); self.assertIn('id="pafahren"', ruf("/session")[1])
+        n = {"schritt": 2, "mont": "Mount SynScan", "wahl": [["Mount Agent", "FILTER_MOUNT_LIST", "Mount SynScan"]], "direkt": [], "zeit": 1}
+        self.assertEqual(ruf_json("/session/stand", {"nullen": n, "genullt": 5})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["nullen"], n)
+        self.assertEqual(ruf_json("/session/stand", {"nullen": 3})[0], 400); self.assertEqual(ruf_json("/session/stand", {"nullen": None, "genullt": None})[0], 200)
+
+    def test_geraete(self):
+        """Kacheln der Geräteseite: Datei und Platz sind da, das gemerkte Setup bleibt auf dem Server."""
+        self.assertIn('id="geraeteliste"', ruf("/session")[1]); self.assertIn("FILTER_GUIDER_LIST", ruf("/geraete.js")[1]); self.assertIn("CCD_X_CCD_HEATER", ruf("/einstellungen.js")[1]); self.assertIn("AGENT_GUIDER_CORRECTION_MODE_", ruf("/einstellungen.js")[1]); self.assertIn('name="versatz"', ruf("/session")[1]); self.assertIn("SEQUENCE_STEP_STATE", ruf("/sequenz.js")[1]); self.assertIn("enable_meridian_flip", ruf("/nachtsequenz.js")[1]); self.assertIn("AGENT_SCRIPTING_ADD_SCRIPT", ruf("/nachtsequenz.js")[1]); self.assertIn("NSEQ.legeAb()", ruf("/session.js")[1]); self.assertIn("nachtsequenz.js", ruf("/session")[1]); self.assertIn('name="fokusgrad"', ruf("/session")[1]); self.assertIn("enable_meridian_flip", ruf("/flip.js")[1]); self.assertIn('id="flipfenster"', ruf("/session")[1]); self.assertIn('id="seqfenster"', ruf("/session")[1]); self.assertIn("AUX_POWER_OUTLET", ruf("/powerbox.js")[1]); self.assertIn("FILTER_WHEEL_LIST", ruf("/filter.js")[1]); self.assertIn("IDAS NB1", ruf("/filterkurven.js")[1])
+        setup = {"kamera": "Kamera A", "rad": ""}; self.assertEqual(ruf_json("/session/stand", {"geraete": setup})[0], 200)
+        self.assertEqual(json.loads(ruf("/session/stand")[1])["geraete"], setup); self.assertEqual(ruf_json("/session/stand", {"geraete": "x"})[0], 400)
+        self.assertEqual(ruf_json("/session/stand", {"aus": {"kamera": "Kamera A"}, "gesehen": {"kamera": "Kamera A"}})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["aus"], {"kamera": "Kamera A"}); self.assertEqual(ruf_json("/session/stand", {"geraete": None})[0], 200); self.assertEqual(ruf_json("/session/stand", {"aus": None, "gesehen": None})[0], 200); self.assertNotIn("geraete", json.loads(ruf("/session/stand")[1]))
+
     def test_app(self):
         m = json.loads(ruf("/app.webmanifest")[1]); self.assertEqual((m["display"], m["scope"], ruf(m["start_url"])[0]), ("standalone", "/", 200))
         for pfad in ("/", "/session", "/kalibrierung", "/telescopius"):
@@ -684,6 +837,7 @@ class T(unittest.TestCase):
         finally: z.INDIGO = alt; s.shutdown()
     def test_autofokus(self):
         t = ruf("/session")[1]
+        for i in ("/testbild.js", 'id="testzeit"', 'id="testknopf"'): self.assertIn(i, t)
         for i in ("/fokus.js", 'id="sternfeld"', 'id="fokuskurve"', 'id="reihe"', 'id="afzeit"'): self.assertIn(i, t)
         self.assertEqual(self.stand('{"af": {"zeit": 1, "kurve": [[1350, 8.1], [1452, 2.05]], "ziel": 1452.3}}'), 200); self.assertEqual(self.stand('{"af": null}'), 200)
         jpeg = b"\xff\xd8\xff\xe0" + b"x" * 50

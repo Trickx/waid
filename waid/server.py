@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Waid: einfache Webseiten für einen INDIGO-Server. Nur Python-Standardbibliothek.
 
-  /session          die Seite von Waid, ihr Stand liegt in STATE_DIRECTORY. „/“ führt dorthin.
+  /                 die Seite von Waid, ihr Stand liegt in STATE_DIRECTORY. „/session“ führt dorthin.
   /pa, /kalibrierung, /telescopius
                     alte Adressen, öffnen den Schritt oder das Fenster in der Session
   /telescopius/ziel ruft Telescopius auf, öffnet das Fenster mit dem Ziel
@@ -24,6 +24,7 @@ import autofokus  # noqa: E402
 import bahtinov  # noqa: E402
 import bildkontrolle  # noqa: E402
 import fahren  # noqa: E402
+import handfokus  # noqa: E402
 import helligkeit  # noqa: E402
 import kuehlung  # noqa: E402
 import mitteilungen  # noqa: E402
@@ -35,8 +36,9 @@ from seite import seite  # noqa: E402
 
 PORT = int(os.environ.get("WAID_PORT", "8095"))
 WURZEL = ""  # die Tests setzen hier einen eigenen Ordner ein
-STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float),
-                "kal": dict, "kalwahl": dict, "bilder": dict, "flats": dict, "home": str, "parkpos": dict, "maske": dict}
+STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float), "testzeit": (int, float),
+                "kal": dict, "kalwahl": dict, "bilder": dict, "flats": dict, "home": str, "parkpos": dict, "maske": dict, "handfokus": dict, "geraete": dict, "boxnamen": dict, "kurven": dict,
+                "nullen": dict, "genullt": (int, float), "flip": dict, "nacht": dict, "gesehen": dict, "aus": dict}
 SCHLOSS = threading.Lock()
 
 
@@ -133,6 +135,7 @@ class Anfrage(BaseHTTPRequestHandler):
         self.send_header("Content-Type", art if isinstance(text, bytes) else f"{art}; charset=utf-8")
         self.send_header("Content-Length", str(len(daten)))
         self.send_header("Cache-Control", merken)
+        self.send_header("X-Waid", system.VERSION)
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
         self.end_headers()
@@ -140,7 +143,7 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def fehler(self, text, code=400):
         self.antwort(seite("Nicht übernommen", f'<h1>Nicht übernommen</h1><p class="hinweis">{html.escape(text)}</p>'
-                           '<p><a href="/session">Zur Session</a></p>'), code)
+                           '<p><a href="/">Zurück zu Waid</a></p>'), code)
 
     def host_ok(self):
         """Nur Namen aus dem Heimnetz, damit keine fremde Webseite über einen eigenen Namen hierher zeigt."""
@@ -159,21 +162,23 @@ class Anfrage(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
             if u.path == "/telescopius/ziel":  # diese Adresse steht in Telescopius
                 z = telescopius.lies_ziel(q)
-                return self.umleiten("/session?" + urlencode({"telescopius": "", **{k: w for k, w in z.items() if w is not None}}))
+                return self.umleiten("/?" + urlencode({"telescopius": "", **{k: w for k, w in z.items() if w is not None}}))
             if u.path == "/telescopius/lage":
                 try:
                     code, erg = 200, telescopius.ziel_daten(q.get("name", ""), plan_dither())
                 except telescopius.Fehler as f:
                     code, erg = 502, {"fehler": str(f)}
                 return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if u.path in ("/", "/telescopius"):
-                return self.umleiten("/session?" + urlencode({"telescopius": ""}) if u.path != "/" else "/session" + ("?" + u.query if u.query else ""))
+            if u.path == "/telescopius":
+                return self.umleiten("/?" + urlencode({"telescopius": ""}))
             if u.path == "/pa":
-                return self.umleiten("/session?" + urlencode({"schritt": "polar", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
-            if u.path == "/session":
+                return self.umleiten("/?" + urlencode({"schritt": "polar", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
+            if u.path == "/":
                 return self.antwort(app_seite("session.html"))
+            if u.path == "/session":  # so hieß die Seite früher, Lesezeichen führen weiter hierher
+                return self.umleiten("/" + ("?" + u.query if u.query else ""))
             if u.path == "/kalibrierung":
-                return self.umleiten("/session?" + urlencode({"kalibrierung": "", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
+                return self.umleiten("/?" + urlencode({"kalibrierung": "", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
             if u.path in ("/kalibrierung/helligkeit", "/bildwerte"):
                 bild = q.get("bild", "")
                 try:
@@ -185,7 +190,18 @@ class Anfrage(BaseHTTPRequestHandler):
                 try:
                     code, erg = 200, bahtinov.pruefe(q.get("bild", ""))
                 except telescopius.Fehler as f:
-                    code, erg = 400, {"fehler": str(f)}
+                    code, erg = 400, {"fehler": str(f), **getattr(f, "zusatz", {})}
+                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
+            if u.path == "/sterne":
+                try:
+                    ort = tuple(float(q[k]) for k in ("x", "y")) if "x" in q and "y" in q else None
+                    if ort and not all(0 <= v < 1e5 for v in ort):
+                        raise ValueError
+                    code, erg = 200, handfokus.pruefe(q.get("bild", ""), ort)
+                except telescopius.Fehler as f:
+                    code, erg = 400, {"fehler": str(f), **getattr(f, "zusatz", {})}
+                except ValueError:
+                    code, erg = 400, {"fehler": "Ungültiger Ort."}
                 return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
             if u.path == "/vorschau":
                 try:
@@ -194,7 +210,7 @@ class Anfrage(BaseHTTPRequestHandler):
                     return self.antwort(json.dumps({"fehler": str(f)}, ensure_ascii=False), 400, "application/json")
             if u.path == "/three-0.160.0.js":  # groß, und der Name ändert sich mit der Fassung
                 return self.antwort(datei(u.path[1:]), art="text/javascript", merken="max-age=2592000")
-            if u.path in ("/gemeinsam.js", "/session.js", "/aufnahme.js", "/fokus.js", "/kalibrierung.js", "/ziel.js", "/speicher.js", "/montierung.js", "/maske.js", "/mitteilungen.js", "/probe.js", "/nacht.js", "/menue.js", "/kuehlung.js", "/bildkontrolle.js", "/winkel.js", "/polar.js", "/ablauf.js", "/gesten.js",
+            if u.path in ("/gemeinsam.js", "/rampe.js", "/session.js", "/aufnahme.js", "/fokus.js", "/kalibrierung.js", "/ziel.js", "/speicher.js", "/geraete.js", "/einstellungen.js", "/powerbox.js", "/filter.js", "/filterkurven.js", "/montierung.js", "/neustart.js", "/maske.js", "/fokusstern.js", "/sequenz.js", "/flip.js", "/nachtsequenz.js", "/testbild.js", "/mitteilungen.js", "/probe.js", "/nacht.js", "/menue.js", "/kuehlung.js", "/bildkontrolle.js", "/winkel.js", "/polar.js", "/ablauf.js", "/gesten.js",
                           "/mount3d.js", "/OrbitControls.js"):
                 return self.antwort(datei(u.path[1:]), art="text/javascript")
             if u.path == "/logo.svg":
@@ -254,19 +270,12 @@ class Anfrage(BaseHTTPRequestHandler):
                 except telescopius.Fehler as f:
                     code, erg = 409, {"fehler": str(f)}
                 return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/kuehlung" and 0 < laenge <= 200:
+            if self.path == "/guidebelichtung" and 0 < laenge <= 200:
                 d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict) or d.get("art") not in ("kuehlen", "waermen", "halt"):
+                if not isinstance(d, dict):
                     raise ValueError
-                try:
-                    if d["art"] == "halt":
-                        kuehlung.RAMPE.halte()
-                    else:
-                        kuehlung.RAMPE.starte(d["art"], d.get("ziel"))
-                    code, erg = 200, kuehlung.RAMPE.stand()
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
+                handfokus.RUECK.kuendige_an(d)
+                return self.antwort("{}", art="application/json")
             if self.path == "/mitteilungen" and 0 < laenge <= 4096:
                 d = json.loads(self.rfile.read(laenge))
                 if not isinstance(d, dict):
@@ -327,8 +336,9 @@ class Dienst(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     print(f"Waid auf Port {PORT}, INDIGO {telescopius.INDIGO[0]}:{telescopius.INDIGO[1]}", flush=True)
-    autofokus.MITSCHRIFT.mithoerer = speicher.BEOBACHTET, speicher.GUIDINGLOG.pruefe
+    autofokus.MITSCHRIFT.mithoerer = speicher.BEOBACHTET + handfokus.BEOBACHTET, lambda ind: (handfokus.RUECK.pruefe(ind), speicher.GUIDINGLOG.pruefe(ind))
     mitteilungen.MITTEILUNGEN.starte()
     bildkontrolle.KONTROLLE.starte()
+    kuehlung.RAMPE.starte()
     autofokus.MITSCHRIFT.starte(lambda af: aendere_stand({"af": af}))
     Dienst(("", PORT), Anfrage).serve_forever()

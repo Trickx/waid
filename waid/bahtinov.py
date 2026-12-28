@@ -173,11 +173,18 @@ def messe(daten):
     w1, w2 = (math.degrees(abstand(mitte[2], o[2])) for o in (l1, l2))
     if w1 * w2 >= 0 or abs(abs(w1) - abs(w2)) > 6 or not 5 < abs(w1) < 45 or min(o[4] for o in linien) < 12 or max(o[3] for o in linien) > 1.2:
         raise telescopius.Fehler(KEINE)
+    # Ein ausgebrannter Kern schadet nicht, gemessen wird nur an den Linien. Dort dürfen es nur einzelne Zellen sein.
+    voll, satt = .97 * p["voll"], 0
+    for y in range(n):
+        for x in range(n):
+            if g[y * n + x] >= voll and math.hypot(x - cx, y - cy) > 1.2 * kern:
+                i = 2 * (y + sy - h) * breite + 2 * (x + sx - h)
+                satt += max(a[i], a[i + 1], a[i + breite], a[i + breite + 1]) >= voll
     det = math.sin(l2[2] - l1[2])
     t = ((l2[0] - l1[0]) * math.sin(l2[2]) - (l2[1] - l1[1]) * math.cos(l2[2])) / det
     px, py = l1[0] + t * math.cos(l1[2]), l1[1] + t * math.sin(l1[2])
     versatz = (mitte[1] - py) * math.cos(mitte[2]) - (mitte[0] - px) * math.sin(mitte[2])
-    return {"versatz": round(2 * versatz, 3), "winkel": round(math.degrees(mitte[2]), 2), "seite": round((abs(w1) + abs(w2)) / 2, 2), "x": 2 * sx, "y": 2 * sy, "n": n,
+    return {"versatz": round(2 * versatz, 3), "winkel": round(math.degrees(mitte[2]), 2), "seite": round((abs(w1) + abs(w2)) / 2, 2), "x": 2 * sx, "y": 2 * sy, "n": n, "satt": satt >= 12,
             "linien": [[round(v, 3) for v in o[:3]] for o in (mitte, l1, l2)], "schnitt": [round(px, 2), round(py, 2)],
             "bild": base64.b64encode(bytes(min(255, int(255 * v)) for v in w)).decode()}
 
@@ -192,13 +199,17 @@ def pruefe(pfad):
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         raise telescopius.Fehler(f"Die Auswertung ist gescheitert ({type(e).__name__}).")
     if "fehler" in erg:
-        raise telescopius.Fehler(erg["fehler"])
+        f = telescopius.Fehler(erg.pop("fehler"))
+        f.zusatz = erg  # das Bild, damit man sieht, was die Kamera sieht
+        raise f
     return erg
 
 
 if __name__ == "__main__":
     os.nice(5)
+    daten = None
     try:
-        print(json.dumps(messe(helligkeit.hole(sys.argv[1]))))
+        daten = helligkeit.hole(sys.argv[1])
+        print(json.dumps(messe(daten)))
     except telescopius.Fehler as fehler:
-        print(json.dumps({"fehler": str(fehler)}))
+        print(json.dumps({"fehler": str(fehler), **(helligkeit.uebersicht(daten) if daten else {})}))

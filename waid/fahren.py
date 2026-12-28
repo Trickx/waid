@@ -60,6 +60,8 @@ class Fahrt:
                 if nr in self.fehler:
                     raise telescopius.Fehler(self.fehler.pop(nr))
                 return False
+            if self.nr is not None and nr != self.nr and self.halt.is_set():
+                return True  # die vorige Taste ist schon los, die nächste Meldung des Browsers startet diese Fahrt
             if self.nr is not None and nr != self.nr:
                 raise telescopius.Fehler("Die Montierung wird schon bewegt.")
             self.frist = time.monotonic() + FRIST

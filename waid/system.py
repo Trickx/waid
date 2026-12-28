@@ -3,17 +3,29 @@
 
 Waid beendet sich zum Neustart selbst, systemd startet es wieder (RestartForceExitStatus in waid.service). Für den
 Rechner fragt es logind. Das Recht dazu gibt die polkit-Regel waid.rules, sonst darf der Dienst nichts am System."""
+import hashlib
 import os
+import pathlib
 import subprocess
 import threading
 import time
 
 import autofokus
 import fahren
-import kuehlung
 import telescopius
 
 START = str(time.time_ns())  # ändert sich mit jedem Start, daran erkennt der Browser den Neustart
+
+
+def _version():
+    h = hashlib.sha256()
+    for p in sorted(pathlib.Path(__file__).parent.iterdir()):
+        if p.suffix in (".js", ".css", ".html", ".py"):
+            h.update(p.name.encode() + p.read_bytes())
+    return h.hexdigest()[:12]
+
+
+VERSION = _version()  # steht in jeder Antwort, daran merkt eine offene Seite, dass sie veraltet ist
 NEU = 75  # Rückgabewert, bei dem systemd den Dienst wieder startet
 RUFE = {"neustart": ("CanReboot", "Reboot"), "aus": ("CanPowerOff", "PowerOff")}
 KAMERA, GUIDER, MONTIERUNG, SKRIPT = "Imager Agent", "Guider Agent", "Mount Agent", "Scripting Agent"
@@ -75,17 +87,17 @@ def _indigo():
         l.append("Das Guiding läuft und wird abgebrochen.")
     if items(KAMERA, "CCD_COOLER").get("ON") is True:
         t = items(KAMERA, "CCD_TEMPERATURE").get("TEMPERATURE")
-        grad = f" ({t:.0f} °C)".replace("-", "−") if isinstance(t, (int, float)) else ""
+        grad = f" ({t:z.0f} °C)".replace("-", "−") if isinstance(t, (int, float)) else ""
         l.append(f"Die Kamera wird noch gekühlt{grad}. Besser vorher langsam aufwärmen.")
-    if items(MONTIERUNG, "MOUNT_PARK").get("PARKED") is False:
+    if busy(MONTIERUNG, "MOUNT_PARK"):  # PARKED steht dabei schon auf wahr
+        l.append("Die Montierung fährt noch zur Parkposition.")
+    elif items(MONTIERUNG, "MOUNT_PARK").get("PARKED") is False:
         l.append("Die Montierung ist nicht geparkt.")
     return l
 
 
 def stand():
     waid = []
-    if kuehlung.RAMPE.stand()["laeuft"]:
-        waid.append("Waid kühlt oder wärmt gerade die Kamera. Das wird abgebrochen, die Kamera hält dann die zuletzt gesetzte Temperatur.")
     if autofokus.MITSCHRIFT.laeuft:
         waid.append("Ein Autofokus läuft. Er geht in INDIGO weiter, Waid schreibt ihn aber nicht mehr mit.")
     return {"start": START, "dienst": ist_dienst(), "neustart": darf("neustart"), "aus": darf("aus"), "hinweise": {"waid": waid, "system": _indigo()}}

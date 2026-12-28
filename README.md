@@ -4,20 +4,25 @@ Waid ist ein Webserver mit INDIGO-Schnittstelle. Seine übersichtlichen Seiten f
 Er läuft direkt auf dem Astro-Rechner; auf iPad, Mac oder Handy genügt ein Browser.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
-- **Fokus:** zeigt die Autofokus-Kurve und prüft den Fokus mit einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash
+- **Planung:** zeigt Dunkelheit, Höhe des Ziels, Mond und Meridian im Nachtverlauf und schlägt eine Startzeit vor. Ziele kommen auch als Export aus Telescopius
+- **Nachtsequenz:** macht aus dem Plan eine Sequenz für INDIGO, mit Kühlen, Zentrieren, Autofokus, Guiding, Meridian-Flip, Parken und Aufwärmen. Der Sequenz-Viewer zeigt jeden Schritt und den Fortschritt
+- **Geräte:** zeigt alle Geräte auf einen Blick. Die wichtigsten Einstellungen lassen sich direkt ändern, nicht gebrauchte Geräte deaktivieren
+- **Fokus:** zeigt die Autofokus-Kurve. „Manuell fokussieren“ misst Bild für Bild die Sterngröße oder den Fehler einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash, auch für die Guiding-Kamera
 - **Polar Alignment:** zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube wohin zu drehen ist
-- **Telescopius:** übernimmt Koordinaten und Rotationswinkel eines Ziels, ohne das Teleskop zu bewegen
 - **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
 - **Überwachung:** misst Schärfe und Sternzahl jedes Bildes und meldet Störungen auf Wunsch über Pushover
+- **Flip-Test:** probt den Meridian-Flip bei Tag
 - **Speicherziel:** SD-Karte, USB-Stick oder intern, mit sicherem Auswerfen
 
 ![Aufnahme mit letztem Bild, Guiding, Montierung, Anlage und Histogramm](docs/bilder/aufnahme.png)
 
 | | |
 |---|---|
-| **Planung** mit Nachtverlauf, Höhe des Ziels und Mond<br>![Planung](docs/bilder/planung.png) | **Autofokus** mit Stern, Fokuskurve und Bild je Position<br>![Autofokus](docs/bilder/autofokus.png) |
-| **Kamerawinkel** mit geplantem Ausschnitt über dem Bild<br>![Ziel und Kamerawinkel](docs/bilder/winkel.png) | **Polar Alignment** mit Fehler und Drehrichtung je Schraube<br>![Polar Alignment](docs/bilder/polar-alignment.png) |
-| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | **Fokus mit Maske** mit Fehler, Schritten bis zum Fokus und Backlash<br>![Fokus mit Maske](docs/bilder/maske.png) |
+| **Planung** mit Nachtverlauf, Höhe des Ziels und Mond<br>![Planung](docs/bilder/planung.png) | **Geräte** mit Zustand, Kühlung und Prüfung<br>![Geräte](docs/bilder/geraete.png) |
+| **Sequenz-Viewer** mit allen Schritten der Nacht<br>![Sequenz-Viewer](docs/bilder/sequenz.png) | **Autofokus** mit Stern, Fokuskurve und Bild je Position<br>![Autofokus](docs/bilder/autofokus.png) |
+| **Manuell fokussieren** mit Bahtinov-Maske<br>![Manuell fokussieren](docs/bilder/maske.png) | **Polar Alignment** mit Fehler und Drehrichtung je Schraube<br>![Polar Alignment](docs/bilder/polar-alignment.png) |
+| **Kamerawinkel** mit geplantem Ausschnitt über dem Bild<br>![Ziel und Kamerawinkel](docs/bilder/winkel.png) | **Kalibrierbilder** mit gemessener Belichtung<br>![Kalibrierbilder](docs/bilder/kalibrierbilder.png) |
+| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | |
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
 
@@ -27,7 +32,7 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 ## Stand
 
-Die Seiten sind mit nachgestellten INDIGO-Servern getestet, aber noch nicht am Himmel erprobt.
+Die Seiten sind mit nachgestellten INDIGO-Servern und bei Tag mit echten Geräten getestet, aber noch nicht über eine ganze Nacht am Himmel erprobt.
 Die Schraubenrichtungen beim Polar Alignment gelten für die Skywatcher EQ6-R Pro auf der Nordhalbkugel.
 
 ## Installation
@@ -49,7 +54,7 @@ Der Browser braucht außerdem Zugriff auf den INDIGO-Port 7624, denn von dort ho
 
 ![Deployment diagram: browser, Waid, INDIGO server, system services and devices](docs/deployment.en.png)
 
-Waid liefert die Seiten und den Stand der Session über Port 8095. Live-Werte holt sich der Browser direkt vom INDIGO-Server über Port 7624. Was auch ohne offene Seite weiterlaufen muss, etwa die Kühlrampe, erledigt der Dienst selbst.
+Waid liefert die Seiten und den Stand der Session über Port 8095. Live-Werte holt sich der Browser direkt vom INDIGO-Server über Port 7624. Das langsame Kühlen und Aufwärmen läuft als Skript in INDIGO. Der Dienst sieht dabei zu und meldet Probleme, auch ohne offene Seite.
 
 ## Entwicklung
 

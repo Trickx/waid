@@ -160,9 +160,9 @@ function zeige(){
   setze($("#kalarten"),Object.entries(ARTEN).map(([a,x])=>{const e=(S.bilder||{})[fach(a)],g=e&&frisch(e.um);return`<button type="button" data-ka="${a}" aria-pressed="${a===art}" ${misst()?"disabled":""}><b>${x.n}</b><small class="${g?"gut":""}">${g?"✓ "+e.anzahl+" fertig":"offen"}</small></button>`}).join(""));
   const al=[...(offen?[]:["Keine Verbindung zu INDIGO ("+HOST+"). Ich versuche es weiter."]),...(da&&nimmtAuf()?["Es läuft gerade eine "+(sequenz()?"Sequenz":"Aufnahme")+"."]:da&&busy(KAM)&&!misst()?["Die Kamera ist gerade beschäftigt."]:[]),...(fehler?[fehler]:[])];
   $("#kalfehler").hidden=!al.length;setze($("#kalfehler"),al.map(sicher).join("<br>"));
-  $("#kaltext").textContent=ARTEN[art].t;formular();setze($("#kallive"),da?live():"");setze($("#kalknoepfe"),aktionen(da));
-  const punkt=(x,i)=>`<li><span class="z ${x.s}">${zeichen[x.s]}</span><span>${sicher(x.t)}${x.u?`<small>${sicher(x.u)}</small>`:""}</span>${x.fix?`<button type="button" data-kf="${i}" ${arbeitet||belegt()?"disabled":""}>${x.name}</button>`:""}</li>`;
-  rest.forEach((x,i)=>{fix[i]=x.fix});
+  $("#kaltext").textContent=ARTEN[art].t;formular();setze($("#kallive"),da?live():"");kuehlZeile($("#kalkuehl"),["kuehlen"]);setze($("#kalknoepfe"),aktionen(da));balken($("#kalbalken"),misst()?belichtungsstand():null);
+  const punkt=x=>`<li><span class="z ${x.s}">${zeichen[x.s]}</span><span>${sicher(x.t)}${x.u?`<small>${sicher(x.u)}</small>`:""}</span>${x.fix?`<button type="button" data-kf="${l.indexOf(x)}" ${arbeitet||belegt()?"disabled":""}>${x.name}</button>`:""}</li>`;
+  l.forEach((x,i)=>{fix[i]=x.fix}); // auch bestandene Prüfungen haben Knöpfe
   setze($("#kalpunkte"),da?rest.map(punkt).join(""):"<li><span></span><span>Lese Werte aus INDIGO …</span></li>");
   $("#kalgut").hidden=!gut.length;$("#kalgut summary").textContent=gut.length===1?"1 Prüfung ist in Ordnung":gut.length+" Prüfungen sind in Ordnung";setze($("#kalgutliste"),gut.map(punkt).join(""))}
 fenster.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;

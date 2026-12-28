@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-/* Sterngröße, Sternzahl und Himmel je Light. Gemessen wird im Waid-Dienst, auch ohne offene Seite; hier steht nur die Anzeige. */
+/* Sterngröße, Sternzahl, Himmel und Drift je Light. Gemessen wird im Waid-Dienst, auch ohne offene Seite; hier steht nur die Anzeige. */
 "use strict";
-const BK={s:{rechnet:false,bilder:[]},um:0,holt:false,zeiger:null};
+const BK={s:{rechnet:false,lauf:null,bilder:[]},um:0,holt:false,zeiger:null};
 const kontrolleAn=()=>schritt===6&&!ohneHimmel()&&merk("kontrolle")==="an";
 async function holeKontrolle(){
   if(!kontrolleAn()||!offen||BK.holt||Date.now()-BK.um<5e3||!sichtbar())return;
@@ -9,23 +9,28 @@ async function holeKontrolle(){
   try{if(PROBE)BK.s=ws.bildkontrolle();else{const r=await fetch("/bildkontrolle");if(!r.ok)throw 0;BK.s=await r.json()}}catch(e){}
   BK.holt=false;plane()}
 setInterval(holeKontrolle,1000);
-/* Vergleichen lassen sich nur Bilder mit gleicher Belichtung, gleichem Filter und Gain. Gezeigt werden die wie das letzte. */
+/* Gezeigt werden nur die Lights der laufenden oder zuletzt gelaufenen Sequenz oder Serie. Vergleichen lassen sich davon nur Bilder
+   mit gleicher Belichtung, gleichem Filter und Gain, es zählen die wie das letzte. */
 function kontrollReihe(){
-  const l=BK.s.bilder,z=l.at(-1);if(!z)return[];
+  const l=BK.s.bilder.filter(b=>b.lauf===BK.s.lauf),z=l.at(-1);if(!z)return[];
   return l.filter(b=>b.zeit===z.zeit&&b.filter===z.filter&&b.gain===z.gain&&b.masstab===z.masstab)}
+/* Bei Kalibrierbildern nie, auch nicht innerhalb einer Sequenz. Ohne Aufnahme nur, wenn es Werte gibt. */
+const kontrolleZeigt=()=>kontrolleAn()&&lights()&&(nimmtAuf()||kontrollReihe().length>0);
 const KONTROLLWERTE=[
   ["Sterngröße",b=>b.groesse==null?null:b.groesse*(b.masstab||1),(v,b)=>komma(v,b.masstab?1:2)+(b.masstab?"″":" px"),"Mittlerer Durchmesser der Sterne (HFD). Kleiner ist schärfer"],
   ["Sterne",b=>b.sterne,v=>Math.round(v).toLocaleString("de-DE"),"Zahl der erkannten Sterne. Weniger heißt oft Wolken, Tau oder Unschärfe"],
-  ["Himmel",b=>b.himmel,v=>Math.round(v).toLocaleString("de-DE"),"Helligkeit des Himmels, Zählwert der Kamera. Steigt bei Mond, Dämmerung und Wolken"]];
+  ["Himmel",b=>b.himmel,v=>Math.round(v).toLocaleString("de-DE"),"Helligkeit des Himmels, Zählwert der Kamera. Steigt bei Mond, Dämmerung und Wolken"],
+  // Nach einem neuen Ziel beginnt die Drift von vorn, ältere Bilder gehören dann nicht mehr dazu.
+  ["Drift",(b,z)=>!b.versatz||b.erstes!==z.erstes?null:Math.hypot(...b.versatz)*(b.masstab||1),(v,b)=>komma(v,v<10?1:0)+(b.masstab?"″":" px"),"Abstand zum ersten Bild dieses Ziels. Dithern lässt den Wert schwanken, eine echte Drift steigt stetig"]];
 function zeigeKontrolle(){
-  const h=document.documentElement,an=kontrolleAn()&&!h.classList.contains("mit-kuehl"),f=$("#kontrollfeld");
+  const h=document.documentElement,an=kontrolleZeigt()&&!h.classList.contains("mit-kuehl"),f=$("#kontrollfeld");
   h.classList.toggle("mit-kontrolle",an);f.hidden=!an;if(!an)return;
   const l=kontrollReihe(),n=l.length,i=BK.zeiger==null||!n?n-1:Math.round(BK.zeiger*(n-1)),b=l[i];
   $("#kontrolltext").textContent=!n?"":(BK.zeiger==null?"":`Bild ${i+1} von `)+(n===1?"1 Bild":n+(BK.zeiger==null?" Bilder":""))+", "+uhr(b.t)+" Uhr";
   $("#kontrollleer").hidden=!!n;$("#kontrollleer").textContent=n?"":BK.s.rechnet?"Das erste Light wird vermessen":"Erscheint nach dem ersten Light";
   $("#kontrollwerte").hidden=!n;if(!n)return;
   document.querySelectorAll("#kontrollwerte>div").forEach((el,k)=>{
-    const [name,wert,text,hilfe]=KONTROLLWERTE[k],v=l.map(wert),da=v.filter(x=>x!=null);
+    const [name,wert,text,hilfe]=KONTROLLWERTE[k],v=l.map(b=>wert(b,l.at(-1))),da=v.filter(x=>x!=null);
     setze(el.firstElementChild,`<span title="${hilfe}">${name}</span><b>${v[i]==null?"–":text(v[i],b)}</b><small>${da.length>1?text(Math.min(...da),b)+" bis "+text(Math.max(...da),b):""}</small>`);
     zeichneKontrolle(el.lastElementChild,v,i,name)})}
 function zeichneKontrolle(el,v,i,name){

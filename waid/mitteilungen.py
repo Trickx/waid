@@ -24,8 +24,9 @@ START, ABBRUCH = "AGENT_START_PROCESS", "AGENT_ABORT_PROCESS"
 SEQUENZ, STATS, LAGE = (SKRIPT, "SEQUENCE_STATE"), (GUIDER, "AGENT_GUIDER_STATS"), (MONTIERUNG, "AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY")
 FRAGEN = (SEQUENZ, STATS, LAGE, (KAMERA, START), (GUIDER, START), (KAMERA, ABBRUCH), (SKRIPT, ABBRUCH), (KAMERA, "AGENT_IMAGER_STATS"),
           (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "CCD_LOCAL_MODE"), (KAMERA, "CCD_TEMPERATURE"), (KAMERA, "CCD_COOLER"),
+          (KAMERA, "CCD_COOLER_POWER"), (KAMERA, "CCD_X_CCD_FAN"),
           (KAMERA, "FILTER_CCD_LIST"), (KAMERA, "FILTER_FOCUSER_LIST"), (GUIDER, "FILTER_CCD_LIST"), (MONTIERUNG, "FILTER_MOUNT_LIST"),
-          (GUIDER, "CCD_LENS_FOV"), (GUIDER, "AGENT_GUIDER_SETTINGS"), (MONTIERUNG, "MOUNT_TRACKING"), (MONTIERUNG, "MOUNT_SIDE_OF_PIER"))
+          (GUIDER, "CCD_LENS_FOV"), (GUIDER, "AGENT_GUIDER_SETTINGS"), (MONTIERUNG, "MOUNT_TRACKING"), (MONTIERUNG, "MOUNT_SIDE_OF_PIER"), (MONTIERUNG, "MOUNT_PARK"), (KAMERA, "AGENT_PAUSE_PROCESS"))
 GERAETE = (((KAMERA, "FILTER_CCD_LIST"), "Die Kamera"), ((MONTIERUNG, "FILTER_MOUNT_LIST"), "Die Montierung"),
            ((GUIDER, "FILTER_CCD_LIST"), "Die Guiding-Kamera"), ((KAMERA, "FILTER_FOCUSER_LIST"), "Der Fokussierer"))
 BILDART = {"FLAT": "Flats", "DARKFLAT": "Flatdarks", "DARK": "Darks", "BIAS": "Biases"}
@@ -38,10 +39,11 @@ EREIGNISSE = {
     "geraet": ("Gerät getrennt", "Kamera, Montierung oder Fokussierer während der Aufnahme", "dringend"),
     "speicher": ("Speicherziel ausgefallen oder voll", "SD-Karte oder USB-Stick fehlt, oder unter 2 GB frei", "dringend"),
     "indigo": ("INDIGO antwortet nicht", "Während einer Aufnahme länger als 1 min", "dringend"),
-    "kamera": ("Sensor hält die Temperatur nicht", "Mehr als 2 °C daneben, länger als 5 min", "wichtig"),
-    "meridian": ("Meridian in 15 Minuten", "Nur während der Aufnahme", "still"),
+    "kamera": ("Kühlung hat ein Problem", "Mehr als 2 °C daneben, zu wenig Reserve, Lüfter oder Kühlung aus", "wichtig"),
+    "fokus": ("Autofokus misslungen", "Während der Aufnahme, sie läuft mit dem alten Fokus weiter", "normal"),
+    "meridian": ("Meridian und Flip", "15 min vorher und wenn der Flip geschafft ist", "still"),
     "fertig": ("Aufnahmen fertig", "Serie oder Sequenz ist durch", "normal"),
-    "kuehlung": ("Kühlen oder Aufwärmen fertig", "Nur wenn Waid die Temperatur fährt", "still"),
+    "kuehlung": ("Kühlen oder Aufwärmen fertig", "Auch wenn die Sequenz oder eine Konfiguration kühlt", "still"),
 }
 TYPEN = {"aus": None, "still": -1, "normal": 0, "wichtig": 1, "dringend": 2}
 WIEDERHOLE, HOECHSTENS = 60, 3600   # dringend: jede Minute, höchstens eine Stunde
@@ -60,7 +62,7 @@ def _zahl(x):
 
 
 def _komma(x, n=1):
-    return f"{x:.{n}f}".replace(".", ",").replace("-", "−")
+    return f"{x:z.{n}f}".replace(".", ",").replace("-", "−")
 
 
 class Unerreichbar(Exception):
@@ -234,7 +236,7 @@ class Mitteilungen:
         self.auf = self.auf_ende = 0.0
         self.was, self.bild, self.bild_nr, self.sequenz = "", 0.0, None, False
         self.gesehen, self.hatte, self.abbruch = 0.0, set(), {}
-        self.flip, self.rampe, self.riss = 0.0, None, False
+        self.flip, self.rampe, self.riss, self.panne, self.ruht = 0.0, None, False, "", 0.0
 
     @staticmethod
     def _busy(w, f):
@@ -250,6 +252,14 @@ class Mitteilungen:
         for t in ind.meldungen:
             if re.search(r"Meridian flip (failed|started)", t, re.I):
                 self.flip = jetzt if "failed" in t.lower() else 0.0
+            if self.auf and re.search("Meridian flip finished", t, re.I):
+                self.melde("meridian", "Der Meridian-Flip ist geschafft, es geht auf der anderen Seite weiter.")
+            elif self.auf and re.search("Focusing failed", t, re.I):
+                self.melde("fokus", "Der Autofokus ist misslungen. Die Aufnahme läuft mit dem alten Fokus weiter.")
+            elif self.auf and self.sequenz and re.search("Recovered from failure at recovery point", t, re.I):
+                self.panne = self.zuletzt or "unbekannt"
+                self.melde("stockt", f"Die Sequenz hört nach einem Fehler vorzeitig auf: {self.panne}")
+            self.zuletzt = t.strip()[:150]
             if re.search("Guiding recovered", t, re.I):
                 self.weg = 0.0
             elif self._busy(w, (GUIDER, START)) and VERLOREN.search(t) and self._i(w, (KAMERA, START), "FOCUSING") is not True:
@@ -277,7 +287,7 @@ class Mitteilungen:
         an = seq or self._busy(w, (KAMERA, START)) and any(self._i(w, (KAMERA, START), i) is True for i in ("EXPOSURE", "STREAMING"))
         if an:
             if not self.auf:
-                self.auf, self.sequenz, self.bild, self.abbruch = jetzt, seq, jetzt, {}
+                self.auf, self.sequenz, self.bild, self.abbruch, self.panne = jetzt, seq, jetzt, {}, ""
             self.sequenz, self.auf_ende, self.riss = self.sequenz or seq, 0.0, False
             art = next((n for k, n in BILDART.items() if self._i(w, (KAMERA, "CCD_FRAME_TYPE"), k) is True), None)
             self.was = art or str(self._i(w, (KAMERA, "CCD_LOCAL_MODE"), "OBJECT") or "")
@@ -297,9 +307,13 @@ class Mitteilungen:
             self.melde("stockt", ("Die Sequenz" if self.sequenz else "Die Aufnahme") + was + " ist mit einem Fehler abgebrochen.")
         elif zustand == "Ok" and quelle not in self.abbruch and lang > 60:
             n = _zahl(self._i(w, (KAMERA, "AGENT_IMAGER_STATS"), "FRAME"))
-            self.melde("fertig", ("Die Sequenz" + was + " ist durch." if self.sequenz else f"{int(n or 0)} Bilder{was} sind aufgenommen."))
+            self.melde("fertig", ("Die Sequenz" + was + (" ist nach einem Fehler vorzeitig beendet." if self.panne else " ist durch.") + self._parkstand(w) if self.sequenz else f"{int(n or 0)} Bilder{was} sind aufgenommen."))
         self.auf = 0.0
         return False
+
+    def _parkstand(self, w):
+        x = self._i(w, (MONTIERUNG, "MOUNT_PARK"), "PARKED")
+        return "" if x is None else " Die Montierung ist geparkt." if x is True else " Die Montierung ist nicht geparkt."
 
     def stoerungen(self, w, jetzt):
         """Was gerade nicht stimmt: Kennung, Wartezeit in Sekunden, Text."""
@@ -330,14 +344,35 @@ class Mitteilungen:
                 l.append(("geraet", 5, name + " ist nicht mehr verbunden."))
         licht = i((KAMERA, "CCD_FRAME_TYPE"), "LIGHT") is not False or self.sequenz
         phase, zeit = _zahl(i((KAMERA, "AGENT_IMAGER_STATS"), "PHASE")), _zahl(i((KAMERA, "AGENT_IMAGER_BATCH"), "EXPOSURE")) or 0
+        # Während des Flips ruht die Serie, und das Guiding ist aus. Zu lang ist er, wenn er 10 min hinter dem Meridian nicht zum Ende kommt.
+        flippt = self._busy(w, (KAMERA, "AGENT_PAUSE_PROCESS")) and i((KAMERA, "AGENT_PAUSE_PROCESS"), "PAUSE_AFTER_TRANSIT") is True
+        if flippt:
+            self.bild, stunde = jetzt, _zahl(i(LAGE, "HA"))
+            if stunde is None or not 0 <= stunde < 12:
+                self.ruht = 0.0
+            self.ruht = self.ruht or (jetzt if stunde is not None and 0 <= stunde < 12 else 0.0)
+            if self.ruht and jetzt - self.ruht > 600:
+                l.append(("stockt", 60, "Der Meridian-Flip kommt nicht zum Ende."))
+        else:
+            self.ruht = 0.0
         if phase == 3 and jetzt - self.bild > zeit * 1.5 + 120:
             l.append(("stockt", 0, f"Seit {int((jetzt - self.bild) / 60)} min kein neues Bild."))
         k, t, soll = i((KAMERA, "CCD_COOLER"), "ON"), _zahl(i((KAMERA, "CCD_TEMPERATURE"), "TEMPERATURE")), _zahl(w.get((KAMERA, "CCD_TEMPERATURE"), {}).get("soll", {}).get("TEMPERATURE"))
         if k is True and None not in (t, soll) and abs(t - soll) > 2 and not kuehlung.RAMPE.stand()["laeuft"]:
             l.append(("kamera", 300, f"Der Sensor steht bei {_komma(t)} °C, Ziel sind {_komma(soll, 0)} °C."))
+        voll = _zahl(i((KAMERA, "CCD_COOLER_POWER"), "POWER"))
+        if k is True and voll is not None and voll > kuehlung.VOLL and not kuehlung.RAMPE.stand()["laeuft"]:
+            l.append(("kamera", 600, f"Die Kühlleistung liegt bei {voll:.0f} %, das lässt wenig Reserve."))
+        if k is True and _zahl(i((KAMERA, "CCD_X_CCD_FAN"), "FAN_SPEED")) == 0:
+            l.append(("kamera", 60, "Der Kameralüfter ist aus, obwohl gekühlt wird."))
+        if not self.auf:
+            self.gekuehlt = False
+        self.gekuehlt = self.gekuehlt or k is True
+        if self.auf and self.gekuehlt and k is False and not kuehlung.RAMPE.stand()["laeuft"]:  # Aufwärmen am Ende ist gewollt
+            l.append(("kamera", 60, "Die Kühlung ist während der Aufnahme ausgegangen."))
         if not licht:
             return l
-        nimmt = i((KAMERA, START), "EXPOSURE") is True and self._busy(w, (KAMERA, START)) and phase == 3
+        nimmt = i((KAMERA, START), "EXPOSURE") is True and self._busy(w, (KAMERA, START)) and phase == 3 and not flippt
         if guidet:
             s = GUIDER, "AGENT_GUIDER_SETTINGS"
             takt = (_zahl(i(s, "EXPOSURE")) or 1) + (_zahl(i(s, "DELAY")) or 0)
@@ -398,7 +433,7 @@ class Mitteilungen:
             if self.akt.pop(s)["gemeldet"] and s[0] != "meridian" and not any(x[0] == s[0] for x in self.akt):
                 self._entwarne(s[0])
 
-    lief = False
+    lief, gekuehlt, zuletzt = False, False, ""
 
     def starte(self):
         for ziel in (self._lauf, self._versand):

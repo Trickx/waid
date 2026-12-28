@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-:root{color-scheme:dark;scrollbar-color:var(--ln) var(--bg);--bg:#101418;--fl:#1a2027;--ln:#323b45;--tx:#eef2f5;--le:#9fabb7;--ak:#5aa9ff;--gut:#4cc36a;--mi:#e5b13a;--sl:#ff6b5e;--glas:#0b0f1480;--ra:#3987e5;--dec:#c98500}
-.nacht{--bg:#0a0000;--fl:#180303;--ln:#4a1212;--tx:#ff6a5a;--le:#b8463a;--ak:#ff5040;--gut:#ff8a70;--mi:#ff5a48;--sl:#ff3020;--glas:#12020280;--ra:#ff7a60;--dec:#c8402c}
+:root{color-scheme:dark;scrollbar-color:var(--ln) var(--bg);--bg:#101418;--fl:#1a2027;--ln:#323b45;--tx:#eef2f5;--le:#9fabb7;--ak:#5aa9ff;--gut:#4cc36a;--mi:#e5b13a;--sl:#ff6b5e;--glas:#0b0f1480;--ra:#3987e5;--dec:#c98500;--park:#1c6fd0;--parktx:#fff;--laeuft:#23803f;--slew:#b35c00;--steht:#56616c}
+.nacht{--bg:#0a0000;--fl:#180303;--ln:#4a1212;--tx:#ff6a5a;--le:#b8463a;--ak:#ff5040;--gut:#ff8a70;--mi:#ff5a48;--sl:#ff3020;--glas:#12020280;--ra:#ff7a60;--dec:#c8402c;--park:#7a160c;--parktx:#ff9a8a;--laeuft:#7a160c;--slew:#7a160c;--steht:#3a0d08}
 *{box-sizing:border-box}
 option{background:var(--fl);color:var(--tx)}
 ::placeholder{color:var(--le);opacity:.7}
@@ -85,6 +85,9 @@ dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 #foto[hidden],#histo[hidden]{display:none}
 #mount{flex:1;min-height:290px}
 #mount canvas{position:absolute;inset:0}
+#montpier{position:absolute;left:48px;top:8px;z-index:1;display:grid;place-items:center;align-content:center;width:34px;height:34px;border-radius:7px;background:var(--steht);color:var(--parktx);font:700 19px/17px system-ui,sans-serif}#montpier[hidden]{display:none}#montpier small{font:600 10px/11px system-ui,sans-serif;color:inherit}
+#montstatus{position:absolute;left:8px;top:8px;z-index:1;display:grid;place-items:center;width:34px;height:34px;border-radius:7px;background:var(--steht);color:var(--parktx);font:700 24px/1 system-ui,sans-serif}#montstatus[hidden]{display:none}#montstatus svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#montstatus.parkt{background:var(--park)}#montstatus:is(.folgt,.guidet){background:var(--laeuft)}#montstatus.slew{background:var(--slew)}
+#fahren #parkknopf{grid-area:n;width:46px;justify-self:end;touch-action:manipulation}#parkknopf b{font-size:20px;line-height:1}
 .schloss{position:absolute;right:6px;top:6px;width:22px;height:22px;opacity:.75}
 .schloss svg{width:100%;height:100%;fill:none;stroke:var(--tx);stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 2px #000)}
 .schloss.offen{opacity:1}
@@ -117,8 +120,6 @@ dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 #fortschritt{position:relative;margin:6px 10px 4px;height:12px}
 #serie{display:block;height:100%}
 /* Einzelbelichtung: durchscheinend über dem Balken der Serie */
-#einzel{position:absolute;left:1px;top:1px;bottom:1px;max-width:calc(100% - 2px);width:0;background:#fff;opacity:.38;border-radius:5px;transition:width 1s linear}
-.nacht #einzel{background:#ff8a70}
 @media(max-width:900px){#felder{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:760px){#felder button{padding:4px 6px}#felder b{font-size:17px}#felder small{font-size:13px}}
 .knapp{display:none}
@@ -137,7 +138,7 @@ dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 /* Tasten für Montierung und Fokussierer */
 .tasten button{min-height:0;padding:0;width:78px;justify-self:center;background:var(--glas);display:flex;align-items:center;justify-content:center;gap:6px;font-weight:650;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tasten button svg{width:18px;height:18px;fill:currentColor;pointer-events:none}
-#fahren :where(#montauf,[data-mont]){grid-area:s;width:46px;justify-self:start;touch-action:manipulation}#fahren button[data-mont]{justify-self:end}#fahren [data-richtung=S]{width:68px}.tasten button svg.strich{fill:none;stroke:currentColor;stroke-width:2;width:22px;height:22px}#fahren .faehrt{background:var(--ak);color:#04121f;text-shadow:none}
+#fahren :where(#montauf,[data-mont]){grid-area:s;width:46px;justify-self:start;touch-action:manipulation}#fahren button[data-mont]{justify-self:end}#fahren [data-richtung=S]{width:68px}.tasten button svg.strich{fill:none;stroke:currentColor;stroke-width:2;width:22px;height:22px}#fahren .faehrt{background:var(--ak);color:#04121f;text-shadow:none}#fahren .bremst{border-color:var(--ak);box-shadow:inset 0 0 0 2px var(--ak)}
 .tasten label{grid-area:t;display:flex;align-items:center;gap:8px}
 .tasten label span{filter:grayscale(1) brightness(1.6);font-size:18px}
 .nacht .tasten label span{filter:grayscale(1) brightness(.6) sepia(1) hue-rotate(-50deg) saturate(8) brightness(.8)}
@@ -184,7 +185,8 @@ dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 @media(max-width:760px){#sternfeld{grid-template-columns:120px minmax(0,1fr)}}
 /* Abbrechen: klein, füllt sich beim Halten */
 button.halten{position:relative;overflow:hidden;min-height:36px;padding:4px 12px;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-button.halten span{position:relative;pointer-events:none}
+button.halten :is(svg,b){position:relative;pointer-events:none}button.halten b{display:none;font-size:22px;line-height:1;font-variant-numeric:tabular-nums}button.halten.laeuft svg{display:none}button.halten.laeuft b{display:block}
+.haltetext{position:absolute;right:0;top:calc(100% + 6px);z-index:7;padding:6px 10px;border-radius:9px;background:var(--fl);border:1px solid var(--sl);color:var(--tx);font-size:15px;white-space:nowrap}.haltetext:empty{display:none}
 button.halten::before{content:"";position:absolute;inset:0;background:var(--sl);opacity:.35;transform:scaleX(0);transform-origin:left}
 button.halten.laeuft::before{transform:scaleX(1);transition:transform 5s linear}
 #aktionen:empty{display:none}
@@ -211,7 +213,7 @@ html{scrollbar-gutter:stable}#kopf{position:relative;z-index:6;display:grid;grid
 #kuehlfeld path{fill:none;stroke-width:2;stroke-linejoin:round}
 #kuehlfeld .soll{stroke:var(--dec)}
 #kuehlfeld .ist{stroke:var(--ra)}
-#kuehlfeld .plan{stroke-dasharray:5 4}
+#kuehlfeld .plan{stroke-dasharray:5 4}#kuehlfeld{--leistung:#b18cf5}.nacht #kuehlfeld{--leistung:#9a4a3a}#kuehlfeld :is(path,line).leistung{stroke:var(--leistung);stroke-width:1.5;stroke-dasharray:2 3}#kuehlkurve text.leistung{fill:var(--leistung)}
 #kuehlfeld circle.ist{fill:var(--ra);stroke:var(--fl);stroke-width:2}
 #kuehllegende{display:flex;flex-wrap:wrap;gap:2px 16px;margin:4px 0 0;font-size:14px;color:var(--tx);font-variant-numeric:tabular-nums}
 #kuehllegende svg{width:22px;height:10px;margin-right:5px;stroke-width:2}
@@ -230,7 +232,7 @@ html{scrollbar-gutter:stable}#kopf{position:relative;z-index:6;display:grid;grid
 #winkelkarte .schlecht{stroke:var(--sl)}
 #winkelkarte text{fill:#fff;stroke:#000;paint-order:stroke;font-family:-apple-system,system-ui,sans-serif;font-weight:650}
 #winkeltext{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;margin-top:6px;color:var(--le)}
-#kuehlfeld.fremd :is(#kuehlkurve,#kuehllegende){display:none}#kuehlfeld.ohne #kuehlkurve{opacity:.6;filter:grayscale(1)}#kuehlfeld.ohne #kuehllegende{color:var(--le)}#kuehlknopf[hidden]{display:none}.nacht #kuehlfeld.ohne #kuehlkurve{filter:none}
+#kuehlfeld.ohne #kuehlkurve{opacity:.6;filter:grayscale(1)}#kuehlfeld.ohne #kuehllegende{color:var(--le)}#kuehlknopf[hidden]{display:none}.nacht #kuehlfeld.ohne #kuehlkurve{filter:none}
 /* Schmale Achse: 75 % stieße an 100 % */
 #histoachse{container-type:inline-size}
 @container(max-width:280px){#histoachse span:nth-child(4){display:none}}

@@ -149,7 +149,10 @@ class Indigo:
         self._lies(0.2, 5, lambda: self.werte.get((geraet, name), {}).get("neu")
                    and self.werte[(geraet, name)]["state"] != "Busy")
         eintrag = self.werte.get((geraet, name), {})
-        if not eintrag.get("neu") or eintrag.get("state") == "Alert":
+        # INDIGO meldet nur Änderungen: Steht der Wert schon so da, bleibt die Antwort aus.
+        schon = eintrag.get("state") == "Ok" and all(
+            abs(eintrag["items"].get(n, math.inf) - w) < 1e-6 if art == "Number" else eintrag["items"].get(n) == w for n, w in items.items())
+        if not (eintrag.get("neu") or schon) or eintrag.get("state") == "Alert":
             raise Fehler("INDIGO hat die Änderung nicht bestätigt. " + " ".join(self.meldungen[-2:]))
         return eintrag["items"]
 

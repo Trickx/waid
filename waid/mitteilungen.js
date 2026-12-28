@@ -8,7 +8,7 @@ async function ruf(d){
   if(PROBE){while(!ws)await new Promise(r=>setTimeout(r,50));return s=ws.mitteilungen(d)}
   const r=await fetch("/mitteilungen",d?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}:{cache:"no-store"}),x=await r.json().catch(()=>({}));
   if(x.ereignisse)s=x;if(!r.ok)throw Error(x.fehler||"Waid hat die Anfrage nicht angenommen.")}
-const sag=t=>{$("#mithinweis").textContent=t},klage=t=>{$("#mitfehler").hidden=!t;$("#mitfehler").textContent=t;if(t)$("#mitfehler").scrollIntoView({block:"nearest"})};
+const sag=t=>{fest($("#mithinweis")).text=t},klage=t=>{$("#mitfehler").hidden=!t;fest($("#mitfehler")).text=t;if(t)$("#mitfehler").scrollIntoView({block:"nearest"})};
 function knoepfe(){for(const b of fenster.querySelectorAll("[data-mt]"))b.disabled=b.dataset.mt==="zu"?false:laeuft||!s||b.dataset.mt==="test"&&(geaendert||!s.nutzer||!s.token)}
 function zuletzt(){const l=s.letzte;return!l?s.nutzer&&s.token?"":"Beides steht in deinem Konto auf pushover.net, das App-Token nach „Create an Application“.":l.gut?`Zuletzt verschickt um ${uhr(l.zeit)}: ${l.text}`:`Um ${uhr(l.zeit)} nicht verschickt. ${l.text}`}
 function zeige(){

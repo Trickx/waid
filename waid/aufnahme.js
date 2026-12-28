@@ -5,17 +5,18 @@
 const STATS="AGENT_GUIDER_STATS", LAGE="AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY";
 /* Grenzen wie in Airgus. */
 const GRENZE={rms:2.5,rmsZeit:120,weg:30,wegZeit:30,signal:.5,signalStart:300,setzen:3,meridian:1};
-const A={guide:[],start:0,wach:0,verloren:0,setzen:[],flip:0,hatte:{},warnungen:[],vorher:null,lief:0,geschaltet:0,bild:"",histo:"",nr:0,kurve:"",view:null,mount:""};
+const A={guide:[],start:0,wach:0,verloren:0,setzen:[],flip:0,hatte:{},warnungen:[],vorher:null,lief:0,geschaltet:0,bild:"",histo:"",url:{},gezeigt:{},alt:false,folge:0,lfd:0,nr:0,kurve:"",view:null,mount:""};
 const merk=(k,v)=>{try{if(v===undefined)return localStorage.getItem("waid-"+k);localStorage.setItem("waid-"+k,v)}catch(e){return null}};
 const kurz=s=>s<90?Math.round(s)+" s":dauer(s);
 const sichtbar=()=>document.visibilityState==="visible";
 
 /* ---------- Ereignisse ---------- */
 function aufnahmeGeaendert(g,p,vor,neu){
-  if(g===KAM&&p==="CCD_IMAGE"&&neu.state==="Ok"&&vor.state!=="Ok"){const m=String(neu.items.IMAGE||"").match(/\/blob\/0x[0-9a-f]+\.(raw|fits)$/i);if(m){B.pfad=m[0];B.nr++;merk("blob",m[0])}else B.w=null}
+  if(g===KAM&&p==="CCD_PREVIEW_IMAGE"&&(PROBE||neu.state!=="Ok"))A.alt=false; // jetzt kommt ein neues
+  if(g===KAM&&p==="CCD_IMAGE"&&neu.state==="Ok"&&vor.state!=="Ok"){const m=String(neu.items.IMAGE||"").match(/\/blob\/0x[0-9a-f]+\.(raw|fits)$/i);if(m){B.pfad=m[0];B.nr++;B.um=Date.now();merk("blob",m[0])}else B.w=null}
   if(g!==GUI)return;
   if(p==="AGENT_START_PROCESS"&&vor.state!=="Busy"&&neu.state==="Busy"){A.guide=[];A.start=Date.now();A.verloren=0}
-  if(p!==STATS||!busy(GUI))return;
+  if(p!==STATS||!imGuiding())return;
   const i=neu.items,bild=Number(i.FRAME);
   if(Number(i.PHASE)!==0||!bild||bild===Number(vor.items.FRAME))return; // ohne Leitstern zählt INDIGO nicht weiter
   const s=bogen(),ra=Number(s?i.DRIFT_RA_S:i.DRIFT_RA),dec=Number(s?i.DRIFT_DEC_S:i.DRIFT_DEC);
@@ -32,7 +33,7 @@ function meldung(t){ // jede Meldung von INDIGO
   if(/Dithering failed to settle/i.test(t))A.setzen.push(j);
   if(/Meridian flip (failed|started)/i.test(t))A.flip=/failed/i.test(t)?j:0;
   if(/Guiding recovered/i.test(t))A.verloren=0;
-  else if(busy(GUI)&&(/stars? to reappear|No guide stars found/i.test(t)||/No stars detected/i.test(t)&&busy(KAM)!=="FOCUSING"))A.verloren=A.verloren||j;
+  else if(imGuiding()&&(/stars? to reappear|No guide stars found/i.test(t)||/No stars detected/i.test(t)&&busy(KAM)!=="FOCUSING"))A.verloren=A.verloren||j;
 }
 document.addEventListener("visibilitychange",()=>{if(sichtbar())A.wach=Date.now();schalteVorschau();plane()});
 
@@ -46,7 +47,7 @@ function mittel(sek){ // RMS über die letzten Sekunden, ohne das Einschwingen n
   return{ra,dec,ges:Math.hypot(ra,dec),snr:l.reduce((s,x)=>s+x.snr,0)/l.length,n:l.length,sek:(Date.now()-l[0].z)/1e3}}
 function guideAlarme(){
   const a=[],j=Date.now(),l=A.guide.at(-1);
-  if(busy(GUI)){
+  if(imGuiding()){
     const takt=(zahl(GUI,"AGENT_GUIDER_SETTINGS","EXPOSURE")||1)+(zahl(GUI,"AGENT_GUIDER_SETTINGS","DELAY")||0);
     const still=(j-Math.max(l?l.z:A.start,geladen,A.wach))/1e3,ph=zahl(GUI,STATS,"PHASE");
     if(A.verloren&&still>5||l&&ph===0&&still>20+3*takt)a.push("Leitstern verloren, seit "+kurz((j-(l?l.z:A.verloren||A.start))/1e3)+" keine Messung. Wolken oder Tau?");
@@ -63,10 +64,10 @@ function guideAlarme(){
 const halb=h=>((h+12)%24+24)%24-12; // Stundenwinkel von −12 bis 12, INDIGO zählt von 0 bis 24
 function montierung(){
   const ha=halb(zahl(MON,LAGE,"HA")),dec=zahl(MON,LAGE,"DEC_JNOW"),seite=gewaehlt(MON,"MOUNT_SIDE_OF_PIER");
-  return{ha,dec,seite,park:wert(MON,"MOUNT_PARK","PARKED")===true,folgt:wert(MON,"MOUNT_TRACKING","ON")===true,pol:!(Math.abs(dec)<85)}}
+  return{ha,dec,seite,park:geparkt(),folgt:wert(MON,"MOUNT_TRACKING","ON")===true,pol:!(Math.abs(dec)<85)}}
 /* Was am Meridian geschieht: Flip der Sequenz, ihr Ende oder die Grenze der Montierung. Das Nächste steht vorn. */
 function ereignisse(m){
-  const l=[],q=sequenz()&&plansequenz(),i=q?inhalt(q.text):{};
+  const l=[],q=sequenz()&&!FLIP.laeuft()&&plansequenz(),i=FLIP.laeuft()?{flip:true,flipNach:FLIP.NACH/60}:q?inhalt(q.text):{};
   if(i.flip&&!(m.seite==="EAST"&&m.ha>0))l.push({h:i.flipNach||0,t:"Meridian-Flip",flip:true});
   if(!isNaN(i.stopHa))l.push({h:halb(i.stopHa),t:"Sequenz endet"});
   const x=eig(MON,"AGENT_LIMITS"),g=x&&x.soll.HA_TRACKING;
@@ -78,19 +79,19 @@ function meridianAlarm(m){
   const a=[];
   if(A.flip)a.push("Der Meridian-Flip ist um "+uhr(A.flip)+" fehlgeschlagen.");
   if(m.folgt&&!m.pol&&m.seite==="WEST"&&m.ha>0&&m.ha<8){
-    const n=naechstes(m),frei=n&&n.flip?Math.max(0,n.h)+.25+(zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0)/3600:GRENZE.meridian;
+    const n=naechstes(m),frei=n&&n.flip?Math.max(0,n.h)+.25+Math.max(zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,Number(P().zeit)||0)/3600:GRENZE.meridian;
     if(m.ha>frei)a.push("Seit "+dauer(-inSek(m,0))+" hinter dem Meridian, aber kein Flip. Kollisionsgefahr!")}
   return a}
+/* Kurz, weil es in der Teleskopgrafik steht. Zustand und Pierseite zeigen dort die Icons. */
 function meridianWerte(m){
-  const pier=zeile("Pier "+(m.seite?m.seite==="WEST"?"West":"Ost":"–"),m.seite?"schaut nach "+(m.seite==="WEST"?"Osten":"Westen"):"meldet die Montierung nicht");
   if(m.park||!m.folgt){ // ohne Nachführung zählt, wann das geplante Ziel durch den Meridian geht
     const p=P(),h=p.ra===undefined?NaN:bisMeridian(p.ra,Date.now()),vor=h<12,x=(vor?h:23.9345-h)*3600;
-    return zeile(m.park?"Geparkt":"Steht",m.park?"Montierung":"Montierung, Nachführung aus",m.park?"":"mittel")+(isNaN(h)?"":zeile(vor?"Meridian in "+dauer(x):"Nach dem Meridian","Ziel im Meridian um "+uhr(Date.now()+(vor?x:-x)*1e3)))+pier}
-  if(isNaN(m.ha)||m.pol)return zeile("–","Meridian, so nah am Pol ohne Bedeutung")+pier;
+    return isNaN(h)?"":zeile(vor?"Meridian in "+dauer(x):"Nach dem Meridian",(vor?"um ":"war um ")+uhr(Date.now()+(vor?x:-x)*1e3))}
+  if(isNaN(m.ha)||m.pol)return"";
   const s=inSek(m,0),l=ereignisse(m),f=l.find(x=>x.flip),n=l.find(x=>!x.flip),t=f?inSek(m,f.h):s,zeit=x=>uhr(Date.now()+x*1e3),fertig=m.seite==="EAST"&&m.ha>0;
-  return(f?zeile(t>0?"Flip in "+dauer(t):"Flip fällig",t>0?"um "+zeit(t)+", macht die Sequenz":"macht die Sequenz",t<900?"mittel":"")
-    :fertig?zeile("Kein Flip mehr","Meridian war um "+zeit(s)):zeile(s>0?"Meridian in "+dauer(s):"Meridian seit "+dauer(-s),"um "+zeit(s)+", kein Flip geplant",s<1800?"mittel":""))
-    +(n?zeile(n.t,"in "+dauer(inSek(m,n.h))+", um "+zeit(inSek(m,n.h)),inSek(m,n.h)<900?"mittel":""):"")+pier}
+  return(f?zeile(t>0?"Flip in "+dauer(t):"Flip fällig",t>0?"um "+zeit(t):"macht die Sequenz",t<900?"mittel":"")
+    :fertig?zeile("Kein Flip mehr","Meridian war um "+zeit(s)):zeile(s>0?"Meridian in "+dauer(s):"Meridian seit "+dauer(-s),"um "+zeit(s)+", ohne Flip",s<1800?"mittel":""))
+    +(n?zeile(n.t.replace("Montierung parkt","Parkt"),"um "+zeit(inSek(m,n.h)),inSek(m,n.h)<900?"mittel":""):"")}
 function geraeteAlarme(){
   const a=[];
   for(const [g,p,n] of [[KAM,"FILTER_CCD_LIST","Die Kamera"],[MON,"FILTER_MOUNT_LIST","Die Montierung"],[GUI,"FILTER_CCD_LIST","Die Guiding-Kamera"],[KAM,"FILTER_FOCUSER_LIST","Der Fokussierer"]]){
@@ -103,19 +104,19 @@ function merkeWarnungen(al){
   for(const w of A.warnungen)if(!w.bis&&!neu.includes(w.k))w.bis=Date.now();
   al.forEach((t,i)=>{if(!A.warnungen.some(w=>!w.bis&&w.k===neu[i]))A.warnungen.unshift({k:neu[i],t,z:Date.now()})});
   A.warnungen.length=Math.min(A.warnungen.length,30);
-  document.title=(al.length?"⚠ ":"")+"Session";
+  document.title=(al.length?"⚠ ":"")+"Waid";
 }
 
 /* ---------- Letztes Bild ---------- */
-/* INDIGO rechnet Vorschau und Histogramm selbst, aber nur auf Wunsch. Waid schaltet sie nur ein, solange jemand
-   zusieht, und stellt danach den alten Wert zurück. */
+/* INDIGO rechnet Vorschau und Histogramm selbst, aber nur auf Wunsch. Waid schaltet sie während einer Aufnahme ein, solange Waid
+   sichtbar ist, gleich in welchem Schritt, und stellt danach den alten Wert zurück. So ist das letzte Bild beim Zurückwechseln schon da. */
 function schalteVorschau(){
-  const x=eig(KAM,"CCD_PREVIEW"),j=Date.now();const laeuft=schritt===2?fokussiert():schritt===4?misst():nimmtAuf();if(laeuft)A.lief=j;
+  const x=eig(KAM,"CCD_PREVIEW"),j=Date.now();const laeuft=nimmtAuf()||TEST.laeuft()||(schritt===2?fokussiert():schritt===4&&misst());if(laeuft)A.lief=j;
   if(!x||!offen||j-A.geschaltet<3000&&sichtbar())return;
-  const ist=gewaehltVorschau(x),zeigt=sichtbar()&&(schritt===4||mitBild()),will=zeigt&&laeuft,
-    nach=zeigt&&j-A.lief<3e4,HIST="ENABLED_WITH_HISTOGRAM";
+  const ist=gewaehltVorschau(x),will=sichtbar()&&laeuft,
+    nach=sichtbar()&&j-A.lief<3e4,HIST="ENABLED_WITH_HISTOGRAM";
   let ziel=null;
-  if(will&&ist!==HIST){if(A.vorher===null)A.vorher=ist;ziel=HIST}
+  if(will&&ist!==HIST){if(A.vorher===null)A.vorher=ist;ziel=HIST;A.alt=true;A.folge++} // INDIGO nennt dabei erst einmal wieder das alte Bild
   else if(!will&&!nach&&A.vorher!==null){ // beim Ausschalten löscht INDIGO das Bild, das letzte soll erst ankommen
     if(ist===HIST)ziel=A.vorher;A.vorher=null}
   if(ziel){A.geschaltet=j;schalte(KAM,"CCD_PREVIEW",ziel).catch(()=>{})}
@@ -124,15 +125,27 @@ const gewaehltVorschau=x=>Object.keys(x.items).find(k=>x.items[k]===true)||"DISA
 function blobAdresse(p,i){
   const x=eig(KAM,p);if(!x||x.state!=="Ok")return null;
   const v=String(x.items[i]||""),m=v.match(/\/blob\/0x[0-9a-f]+\.jpe?g$/i);
-  return PROBE&&v.startsWith("data:image/")?{k:v,u:v}:m?{k:x.nr+m[0],u:"http://"+HOST+m[0]+"?"+Date.now()}:null}
+  return PROBE&&v.startsWith("data:image/")?{k:v,u:v}:m?{k:A.folge*1e6+x.nr+m[0],u:"http://"+HOST+m[0]+"?"+Date.now()}:null}
+/* Das alte Bild bleibt stehen, bis das neue ganz da ist, auch unsichtbar in einem anderen Schritt. Geladen wird über Waid und behalten,
+   denn INDIGO wirft es weg, sobald das nächste kommt oder die Vorschau ausgeht. */
+async function ladeVorschau(k,b,el){
+  const um=Date.now(),nr=++A.lfd;A[k]=b.k;if(k==="bild")A.laedt=nr;let url="";
+  try{
+    const r=await fetch(PROBE?b.u:"/vorschau?bild="+encodeURIComponent(b.k.replace(/^\d+/,"")));if(!r.ok)throw 0;
+    url=URL.createObjectURL(await r.blob());const x=new Image();await new Promise((ja,nein)=>{x.onload=ja;x.onerror=nein;x.src=url});
+    if(nr<A.gezeigt[k])throw 0; // ein neueres war schneller
+    A.gezeigt[k]=nr;const alt=A.url[k];A.url[k]=url;url="";el.onload=el.onerror=null;el.src=A.url[k];el.hidden=false;if(alt)URL.revokeObjectURL(alt);
+    if(k==="bild"){A.bildUm=um;A.stretchNeu=false}
+  }catch(e){if(url)URL.revokeObjectURL(url)}
+  if(A.laedt===nr)A.laedt=false;plane()}
 function zeigeBild(){
   const fb=zahl(KAM,"CCD_INFO","WIDTH"),fh=zahl(KAM,"CCD_INFO","HEIGHT");if(fb>0&&fh>0)$("#hintergrund").style.setProperty("--format",fb+"/"+fh);
   for(const [id,p,k] of [["#foto","CCD_PREVIEW_IMAGE","bild"],["#histo","CCD_PREVIEW_HISTOGRAM","histo"]]){
     const b=k==="histo"&&schritt===2?null:blobAdresse(p,"IMAGE"),el=$(id);
-    if(b&&b.k!==A[k]&&sichtbar()){A[k]=b.k;if(k==="bild")A.stretchNeu=false;
-      if(k==="histo"&&!stretchAn()){el.hidden=true;continue} // ohne Stretch rechnet INDIGO keins und schickt ein schwarzes Bild
-      el.onload=()=>{el.hidden=false};el.onerror=()=>{el.hidden=true};el.src=b.u;if(k==="bild")A.bildUm=Date.now()}}
-  let text=A.bildUm?"Letztes Bild, "+uhr(A.bildUm)+" Uhr":!eig(KAM,"CCD_PREVIEW")?"Die Kamera bietet keine Vorschau an":(schritt===2?fokussiert():nimmtAuf())?"Erscheint nach dem nächsten Bild":schritt===2?"Erscheint mit dem Autofokus":"Erscheint, sobald aufgenommen wird";
+    if(b&&b.k!==A[k]&&sichtbar()&&!(A.alt&&A.bildUm)){
+      if(k==="histo"&&!stretchAn()){A.histo=b.k;el.hidden=true;continue} // ohne Stretch rechnet INDIGO keins und schickt ein schwarzes Bild
+      ladeVorschau(k,b,el)}}
+  let text=A.bildUm?"Letztes Bild, "+uhr(A.bildUm)+" Uhr":!eig(KAM,"CCD_PREVIEW")?"Die Kamera bietet keine Vorschau an":(schritt===2?fokussiert():nimmtAuf()||TEST.laeuft())?"Erscheint nach dem nächsten Bild":schritt===2?"Erscheint mit dem Autofokus":"Erscheint, sobald aufgenommen wird";
   const neu=A.stretchNeu&&A.bildUm?`Stretch ${stretchAn()?"an":"aus"} ab dem nächsten Bild`:"";if(neu)text=neu;
   $("#histotext").textContent=neu||(A.bildUm?"Bild von "+uhr(A.bildUm):"");$("#histoleer").textContent=!$("#histo").hidden?"":A.bildUm&&!stretchAn()?"Histogramm gibt es nur mit Stretch":text;
 }
@@ -169,7 +182,7 @@ $("#kurve").onpointermove=e=>{const el=$("#kurve"),r=el.getBoundingClientRect(),
 $("#kurve").onpointerleave=()=>{const f=$("#faden");if(f)f.setAttribute("hidden","");legende()};
 function guideWerte(){
   const m=mittel(Number($("#fenster").value)),e=bogen()?"″":" px",ph=zahl(GUI,STATS,"PHASE");
-  if(!m)return zeile(!busy(GUI)?"Aus":ph===0?"Wartet":PHASE[ph]||"–","Guiding");
+  if(!m)return zeile(!imGuiding()?"Aus":ph===0?"Wartet":PHASE[ph]||"–","Guiding");
   const r=bogen()&&pixel()>0?m.ges/pixel():0;
   return zeile(komma(m.ges,2)+e,"<span class=lang>Fehler gesamt</span><span class=knapp>Gesamt</span>",r>1.5?"schlecht":r>1?"mittel":r?"gut":"")+zeile(komma(m.ra,2)+e,`<span class=knapp>${strich("ra")}</span>RA`)+zeile(komma(m.dec,2)+e,`<span class=knapp>${strich("dec")}</span>Dec`)+zeile(komma(m.snr,0),"Signal<span class=lang> des Leitsterns</span>",A.basis&&m.snr<A.basis*GRENZE.signal?"schlecht":"")}
 
@@ -189,6 +202,7 @@ const B={nr:1,geholt:0,laeuft:false,w:null,pfad:merk("blob")};
 async function holeBildwerte(){
   if(PROBE){if(A.bildUm&&B.geholt!==A.bildUm){B.geholt=A.bildUm;B.w={breite:6224,hoehe:4168,bit:16,kanaele:["R","G","B"].map((n,i)=>({n,min:680+9*i,max:[4437,6696,65535][i],mittel:771+i,median:770+i,satt:Q.get("stoerung")==="satt"&&i===2?1.3:i===2?.002:0}))}}return}
   if(!B.pfad||!eig(KAM,"CCD_IMAGE")||B.laeuft||B.geholt===B.nr||!sichtbar())return;
+  if(eig(KAM,"CCD_PREVIEW")&&A.bildUm&&B.um&&A.bildUm<B.um-1e4)return; // die Werte sollen zum gezeigten Bild gehören, und das ist noch das alte
   B.laeuft=true;B.geholt=B.nr;
   try{const r=await fetch("/bildwerte?bild="+encodeURIComponent(B.pfad)),d=await r.json();if(!r.ok)throw 0;B.w=d}catch(e){B.w=null}
   B.laeuft=false;plane()}
@@ -204,16 +218,22 @@ const STUFEN=["GUIDE","CENTERING","FIND","MAX"],STUFENNAME=["Guiding","Zentriere
 /* INDIGO meldet die Geschwindigkeit nicht. Die Werte stehen fest in indigo_mount_synscan.c: Vielfaches der Sterngeschwindigkeit (15″/s), bei Guiding 1× in Dec und 2× in RA. */
 const SYNSCAN=["1–2× · 15–30″/s","32× · 8′/s","100× · 25′/s","825× · 3,4°/s"];
 const stufenText=i=>STUFENNAME[i]+(/^Mount SynScan/.test(gewaehlt(MON,"FILTER_MOUNT_LIST")||"")?" "+SYNSCAN[i]:"");
-let fahrt=null;
+let fahrt=null,bremst=null;
+/* Nach dem Loslassen bremst die Montierung ab. INDIGO meldet die Achse so lange als beschäftigt, bis sie steht. Die erste halbe Sekunde überbrückt den Weg bis zur Meldung. */
+const achseLaeuft=()=>["MOUNT_MOTION_RA","MOUNT_MOTION_DEC"].some(p=>{const e=eig(MON,p);return!!e&&(e.state==="Busy"||Object.values(e.items).includes(true))});
+function zeigeBremsen(){
+  if(bremst&&(fahrt||Date.now()-bremst.seit>500&&!achseLaeuft())){bremst.b.classList.remove("bremst");bremst=null}
+  if(bremst){bremst.b.classList.add("bremst");clearTimeout(bremst.uhr);bremst.uhr=setTimeout(plane,520)}}
 /* Beim Ziehen gilt die gewählte Stufe, bis INDIGO sie bestätigt haben kann. Sonst springen Regler und Text bei jeder Anzeige zurück. */
 let tempoWahl={bis:0};
-const fahrGrund=()=>MONT.text()?MONT.text():!eig(MON,"MOUNT_MOTION_RA")||!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Keine Montierung":wert(MON,"MOUNT_PARK","PARKED")===true?"Geparkt":nimmtAuf()?"Gesperrt: Aufnahme läuft":busy(GUI)?"Gesperrt: Guiding läuft":solver()&&busy(solver())||busy(KAM)?"Gesperrt: INDIGO arbeitet":"";
+const fahrGrund=()=>PA.schleife||paMisst()?"Gesperrt: PA läuft":MONT.text()?MONT.text():!eig(MON,"MOUNT_MOTION_RA")||!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Keine Montierung":geparkt()?"Geparkt":nimmtAuf()?"Gesperrt: Aufnahme läuft":busy(GUI)?"Gesperrt: Guiding läuft":solver()&&busy(solver())||busy(KAM)?"Gesperrt: INDIGO arbeitet":"";
 function zeigeFahren(){
   const g=fahrGrund(),r=$("#tempo"),ist=STUFEN.indexOf(gewaehlt(MON,"MOUNT_SLEW_RATE")),zieht=ist>=0&&Date.now()<tempoWahl.bis,i=zieht?tempoWahl.i:ist;
   if(g&&fahrt)fahrEnde();
+  zeigeBremsen();
   document.querySelectorAll("#fahren [data-richtung]").forEach(b=>{b.disabled=!!g});r.disabled=i<0||!!fahrt;
   if(!zieht)r.value=Math.max(0,i);
-  $("#fahrtext").textContent=!zieht&&g||(i<0?"":stufenText(i))}
+  $("#fahrtext").textContent=!zieht&&g||(bremst?"Bremst ab …":i<0?"":fahrt&&!i?"Kaum sichtbar langsam":stufenText(i))}
 async function fahrMelden(f,an){
   if(PROBE){ws.fahre(f.richtung,an);return}
   const r=await fetch("/montierung/fahren",{method:"POST",keepalive:!an,headers:{"Content-Type":"application/json"},body:JSON.stringify({nr:f.nr,richtung:f.richtung,an})}),d=await r.json();
@@ -222,14 +242,17 @@ async function fahrMelden(f,an){
 function fahrStart(b){
   if(fahrt||b.disabled)return;fehler="";
   const f=fahrt={nr:Date.now(),richtung:b.dataset.richtung,b},sende=()=>fahrMelden(f,true).catch(e=>{if(fahrt===f){fahrEnde();zeigeFehler(e)}});
-  b.classList.add("faehrt");f.takt=setInterval(sende,300);sende()}
+  b.classList.add("faehrt");f.takt=setInterval(sende,300);sende();plane()}
 function fahrEnde(){
   const f=fahrt;if(!f)return;fahrt=null;clearInterval(f.takt);f.b.classList.remove("faehrt");
+  if(bremst)bremst.b.classList.remove("bremst");bremst={b:f.b,seit:Date.now()};
   fahrMelden(f,false).catch(()=>{});plane()}
 $("#fahren").addEventListener("pointerdown",e=>{const b=e.target.closest("[data-richtung]");if(!b||e.button)return;try{b.setPointerCapture(e.pointerId)}catch(x){}fahrStart(b)});
 for(const t of["pointerup","pointercancel","lostpointercapture"])$("#fahren").addEventListener(t,fahrEnde);
 $("#fahren").addEventListener("keydown",e=>{const b=e.target.closest("[data-richtung]");if(b&&(e.key===" "||e.key==="Enter")){e.preventDefault();if(!e.repeat)fahrStart(b)}});
-$("#fahren").addEventListener("keyup",fahrEnde);$("#fahren").addEventListener("focusout",fahrEnde);$("#fahren").addEventListener("contextmenu",e=>e.preventDefault());
+$("#fahren").addEventListener("keyup",fahrEnde);
+/* Beim Wechsel der Taste gibt die vorherige den Fokus ab, erst nach dem Drücken der neuen. Nur die gedrückte selbst zählt als losgelassen. */
+$("#fahren").addEventListener("focusout",e=>{if(fahrt&&e.target===fahrt.b)fahrEnde()});$("#fahren").addEventListener("contextmenu",e=>e.preventDefault());
 addEventListener("blur",fahrEnde);addEventListener("pagehide",fahrEnde);document.addEventListener("visibilitychange",fahrEnde);
 $("#tempo").oninput=e=>{tempoWahl={i:Number(e.target.value),bis:Date.now()+10000};zeigeFahren()};
 $("#tempo").onchange=e=>{
@@ -294,47 +317,53 @@ function wlanWerte(){
 const anlageProblem=()=>L.knapp||anlageWerte().includes('class="z nein"');
 
 /* ---------- Statusbereich, in jedem Schritt sichtbar ---------- */
+/* Das wievielte Bild von wie vielen, bei einer Serie wie in einer Sequenz. Oben und unten steht dasselbe. */
+function bildStand(){
+  if(!nimmtAuf())return null;const x=sequenz()&&SEQ.bilder();if(x)return x;
+  const nr=zahl(KAM,"AGENT_IMAGER_STATS","FRAME")||0,von=zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")||0;return von>(sequenz()?1:0)?{nr,von}:null}
+const bildText=x=>x.nr===null?"Endet":`${x.nr} von ${x.von}`;
 function fortschritt(st){ // Wert, Text, Anteil, Farbe
-  const n=i=>zahl(KAM,"AGENT_IMAGER_STATS",i);
+  const n=i=>zahl(KAM,"AGENT_IMAGER_STATS",i),x=bildStand(),anteil=x&&(x.nr===null?1:x.nr?(x.nr-1+(belichtungsstand()||0))/x.von:0);
   if(sequenz()){const e=zahl(SKR,"SEQUENCE_STATE","EXPOSURE")||0,t=zahl(SKR,"SEQUENCE_STATE","EXPOSURE_TOTAL")||0;
-    return[t?Math.round(100*e/t)+" %":"Läuft",t?"fertig "+uhr(Date.now()+(t-e)*1e3):"Sequenz",t?e/t:0]}
-  if(nimmtAuf()){const f=n("FRAME")||0,a=n("FRAMES")||0,b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,rest=Math.max(0,a-f)*b+(n("EXPOSURE")||0);
-    return[`${f} / ${a}`,"fertig "+uhr(Date.now()+rest*1e3),a?Math.max(0,f-1)/a:0]}
+    return[x?bildText(x):t?Math.round(100*e/t)+" %":"Läuft",t&&!(x&&x.nr===null)?"fertig "+uhr(Date.now()+(t-e)*1e3):"Sequenz",x?anteil:t?e/t:0]}
+  if(nimmtAuf()){const b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,rest=x?Math.max(0,x.von-x.nr)*b+(n("EXPOSURE")||0):0;
+    return[x?bildText(x):"Läuft",x?"fertig "+uhr(Date.now()+rest*1e3):"",anteil||0]}
   if(frisch(S.fertig))return["Fertig","Aufnahmen seit "+uhr(S.fertig),1,"gut"];
-  const k=st.slice(0,6).filter(x=>!fertig(x)).length;return[k?"Offen":"Bereit",k?`${k} von 6 fehlen`:"alles geprüft",0,k?"":"gut"]}
+  const k=st.slice(0,6).filter(x=>!fertig(x)).length;return[k?"Wartet":"Bereit",k?`noch ${k} Schritt${k>1?"e":""}`:"alles geprüft",0,k?"":"gut"]}
 /* Was gerade aufgenommen wird: das geplante Ziel, bei Kalibrierbildern deren Name. */
-const gradMin=(v,a,b,plus)=>{const s=Math.round(Math.abs(v)*60);return(v<0?"−":plus)+String(Math.floor(s/60)).padStart(2,"0")+a+" "+String(s%60).padStart(2,"0")+b};
+const gradMin=(v,a,b)=>{const s=Math.round(Math.abs(v)*60);return(v<0?"−":"")+Math.floor(s/60)+a+" "+String(s%60).padStart(2,"0")+b};
 function objektFeld(){
   const p=P(),da=p.ra!=null&&p.dec!=null;
-  if(kalSerie())return[0,"Objekt",wert(KAM,"CCD_LOCAL_MODE","OBJECT")||"Kalibrierbilder","ohne Ziel"];
-  return[0,"Objekt",p.name||"Kein Ziel",da?gradMin(p.ra,"h","m","")+"  "+gradMin(p.dec,"°","′","+"):p.name?"ohne Koordinaten":"nicht geplant"]}
+  if(kalSerie())return[0,"Planung",wert(KAM,"CCD_LOCAL_MODE","OBJECT")||"Kalibrierbilder","ohne Ziel"];
+  return[0,"Planung",p.name||"Kein Ziel",da?gradMin(p.ra,"hr","'")+" · "+gradMin(p.dec,"°","'"):p.name?"ohne Koordinaten":"nicht geplant"]}
 /* Kamerawinkel im Status: was noch zu drehen ist, sobald das Ziel gelöst wurde. */
 function winkelFeld(){
   const p=P(),w=geloest(),soll=p.pa==null?"kein Winkel geplant":"Soll "+komma((p.pa%180+180)%180)+"°";
-  if(misst())return[4,"Winkel","Misst",soll,"mittel"];
-  if(!w||p.ra===undefined||abstand(Number(w.RA),Number(w.DEC),p.ra,p.dec)>.5)return[4,"Winkel","Offen",soll];
+  if(misst()&&!paMisst())return[4,"Winkel","Misst",soll,"mittel"];
+  if(!w||p.ra===undefined||abstand(Number(w.RA),Number(w.DEC),p.ra,p.dec)>.5)return[4,"Winkel","Ungeprüft",soll];
   if(p.pa==null)return[4,"Winkel",komma((Number(w.ANGLE)%180+180)%180)+"°",soll];
   const r=Math.abs(rest(p.pa,Number(w.ANGLE)));return[4,"Winkel",r<=1?"Passt":komma(r)+"°",r<=1?soll:"noch drehen",r<=1?"gut":r<=3?"mittel":"schlecht"]}
 /* Ein Feld je Schritt, in der Reihenfolge der Schritte. */
 function statusFelder(st){
   const f=[],p=fortschritt(st),ph=zahl(KAM,"AGENT_IMAGER_STATS","PHASE"),was=busy(KAM),t=zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE"),m=montierung();
   f.push(objektFeld());
-  const n=zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")-(zahl(KAM,"AGENT_IMAGER_STATS","FRAME")||0)+1,offenZeit=zahl(SKR,"SEQUENCE_STATE","EXPOSURE_TOTAL")-zahl(SKR,"SEQUENCE_STATE","EXPOSURE"); // das laufende Bild zählt noch mit
-  f.push(sequenz()&&offenZeit>0?[6,"Session, noch",dauer(offenZeit),p[1],p[3]]:nimmtAuf()&&!sequenz()&&n>0?[6,(kalSerie()?bildart().n:"Bilder")+", noch",n+" von "+(zahl(KAM,"AGENT_IMAGER_STATS","FRAMES")),p[1],p[3]]:[6,"Aufnahme",p[0],p[1],p[3]]);
+  f.push([6,kalSerie()?bildart().n:"Aufnahme",p[0],p[1],p[3]]);
   const rest=zahl(KAM,"AGENT_IMAGER_STATS","EXPOSURE"),kuehl=isNaN(t)?"":komma(t,rampeAktiv()?0:1)+" °C"+(rampeAktiv()?" · "+rampeRest():wert(KAM,"CCD_COOLER","ON")===true?", gekühlt":"");
-  f.push([1,was&&was!=="FOCUSING"&&ph===3&&gewaehlt(KAM,"FILTER_CCD_LIST")?"Kamera, noch":"Kamera",!gewaehlt(KAM,"FILTER_CCD_LIST")?"Fehlt":was==="FOCUSING"?"Autofokus":was&&ph===3?Math.ceil(rest||0)+" s":was?BILDPHASE[ph]||"Läuft":st[1]==="nein"?"Prüfen":"Bereit",kuehl,gewaehlt(KAM,"FILTER_CCD_LIST")?"":"schlecht"]);
+  /* Sind alle Geräte da und die Prüfung meldet trotzdem ein Problem, liegt es an einer Einstellung. */
+  const ge=GERAETE.kurz(),einst=ge[1]==="gut"&&st[1]==="nein"&&!nimmtAuf(),bild=was&&was!=="FOCUSING"?ph===3?Math.ceil(rest||0)+" s":BILDPHASE[ph]||"":"";
+  f.push([1,"Geräte",ge[0],einst?"Werte prüfen":bild?(isNaN(t)?"Bild ":komma(t,0)+" °C · ")+bild:kuehl,einst?"":ge[1]]);
   const g=mittel(60),gp=zahl(GUI,STATS,"PHASE"),r=g&&bogen()&&pixel()>0?g.ges/pixel():0;
-  f.push(!busy(GUI)?[5,"Guiding","Aus",kalibriert()?"kalibriert":"unkalibriert",nimmtAuf()&&lights()&&!(S.haken||{})[5]?"schlecht":""]
+  f.push(!imGuiding()?[5,"Guiding","Aus",kalibriert()?"kalibriert":"unkalibriert",nimmtAuf()&&lights()&&!(S.haken||{})[5]?"schlecht":""]
     :A.verloren?[5,"Guiding","Stern weg","wartet","schlecht"]
     :gp!==0||!g?[5,"Guiding",gp===0?"Startet":"Läuft an",PHASE[gp]||"","mittel"]
     :[5,"Guiding",komma(g.ges,2)+(bogen()?"″":" px"),"Signal "+komma(g.snr,0),r>1.5?"schlecht":r>1?"mittel":r?"gut":""]);
   const flip=ereignisse(m).find(x=>x.flip),s=inSek(m,flip?flip.h:0),mer=isNaN(m.ha)||m.pol?"":flip?s>0?"Flip in "+dauer(s):"Flip fällig":m.seite==="EAST"&&m.ha>0?"Pier Ost":"Mer. "+(s>0?"in ":"seit ")+dauer(Math.abs(s));
-  const pa=frisch((S.pa||{}).zeit)?S.pa:null;f.push(winkelFeld(),[3,"Montierung",!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Fehlt":m.park?"Geparkt":m.folgt?"Folgt":"Steht",nimmtAuf()||schritt===6||st[3]==="weg"?m.folgt?mer:m.park?"":"Nachführung aus":pa?"Polar "+komma(pa.fehler)+"′":"Polar offen",!gewaehlt(MON,"FILTER_MOUNT_LIST")||nimmtAuf()&&lights()&&!m.folgt?"schlecht":""]);
+  const pa=frisch((S.pa||{}).zeit)?S.pa:null;f.push(winkelFeld(),NULLEN.aktiv()?[3,"Montierung","Startet neu","wird genullt","mittel"]:[3,"Montierung",!gewaehlt(MON,"FILTER_MOUNT_LIST")?"Fehlt":MONT.faehrt()?"Fährt":m.park?"Geparkt":m.folgt?"Folgt":"Steht",nimmtAuf()||st[3]==="weg"?m.folgt?mer:m.park?"":"Nachführung aus":pa?"Polar "+komma(pa.fehler)+"′":"Polar ungeprüft",!gewaehlt(MON,"FILTER_MOUNT_LIST")||nimmtAuf()&&lights()&&!m.folgt?"schlecht":""]);
   const pos=zahl(KAM,"FOCUSER_POSITION","POSITION"),tf=zahl(KAM,"FOCUSER_TEMPERATURE","TEMPERATURE"),af=frisch((S.af||{}).zeit)?S.af:null,dt=af&&af.temp!=null?tf-af.temp:NaN;
-  f.push(isNaN(pos)?[2,"Fokus","Fehlt","kein Fokussierer","schlecht"]:[2,"Fokus",af?"um "+uhr(af.zeit):"Offen",af?isNaN(dt)?"Position "+pos:`seitdem ${dt>0?"+":""}${komma(dt)} °C`:"Position "+pos,af?Math.abs(dt)>2?"mittel":"gut":""]);
-  const ganz=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE");
+  f.push(was==="FOCUSING"?[2,"Fokus","Läuft",isNaN(pos)?"":"Position "+pos,"mittel"]:isNaN(pos)?[2,"Fokus","Fehlt","kein Fokussierer","schlecht"]:[2,"Fokus",af?"um "+uhr(af.zeit):"Ungeprüft",af?isNaN(dt)?"Position "+pos:`seitdem ${dt>0?"+":""}${komma(dt)} °C`:"Position "+pos,af?Math.abs(dt)>2?"mittel":"gut":""]);
+  if(KAL.misst())f.find(x=>x[0]===6).splice(2,3,"Misst","Zur Messung","mittel");
   f.sort((a,b)=>a[0]-b[0]);
-  return{f,anteil:p[2],einzel:nimmtAuf()&&ph===3&&ganz>0&&(!kalSerie()||gewaehlt(KAM,"CCD_FRAME_TYPE")==="DARK")?Math.max(0,Math.min(1,1-rest/ganz)):0}}
+  return{f,anteil:p[2]}}
 /* Reicht der Platz nicht, wird die Schrift kleiner, damit keine Zahl abgeschnitten wird. */
 let gepasst="";
 const zuBreit=x=>{const r=document.createRange();r.selectNodeContents(x);return r.getBoundingClientRect().width>x.getBoundingClientRect().width-.1}; // scrollWidth rundet
@@ -346,11 +375,11 @@ function passeFelder(){
     l.map(x=>[x,parseFloat(getComputedStyle(x).fontSize)*Math.min(.97,x.clientWidth/x.scrollWidth),x===el.querySelector("b")?12:8.5]).forEach(([x,g,min])=>x.style.setProperty("font-size",Math.max(min,g)+"px"))}}
 addEventListener("resize",()=>plane());
 function zeigeStatus(st){
-  const da=offen&&Date.now()-geladen>1200,x=da?statusFelder(st):{f:[objektFeld(),...["Kamera","Fokus","Montierung","Winkel","Guiding","Aufnahme"].map((n,i)=>[i+1,n,"–",""])],anteil:0,einzel:0},b=$("#serie"),i=$("#einzel"),w=x.einzel*100;$("#fortschritt").style.visibility=nimmtAuf()?"":"hidden";b.value=x.anteil;
-  i.style.transition=w<parseFloat(i.style.width||0)?"none":"";i.style.width=w.toFixed(1)+"%";b.setAttribute("aria-label","Fortschritt der Aufnahmen");
+  const da=offen&&Date.now()-geladen>1200,x=da?statusFelder(st):{f:[objektFeld(),...["Geräte","Fokus","Montierung","Winkel","Guiding","Aufnahme"].map((n,i)=>[i+1,n,"–",""])],anteil:0},b=$("#serie");$("#fortschritt").style.visibility=nimmtAuf()?"":"hidden";b.value=x.anteil;
+  b.setAttribute("aria-label","Fortschritt der ganzen Aufnahme");
   /* Das Zeichen neben dem Namen ist die Prüfung des Schritts, die Farbe der Zahl der Zustand gerade jetzt. */
   setze($("#felder"),x.f.map(([s,n,w,t,k])=>{const z=!da||s===6&&nimmtAuf()&&st[6]!=="nein"?"":st[s];
-    return`<button data-s="${s}"${s===schritt?' aria-current="step"':""} title="${sicher(`${s+1}. ${SCHRITTE[s].n}${z?", "+ZUSTAND[z]:""}. ${n}: ${w}${t?", "+t:""}`)}"><small>${n}${z?` <span class="z ${z}">${Zeichen[z]}</span>`:""}</small><b class="${k||""}">${sicher(w)}</b><small>${sicher(t||"")}</small></button>`}).join(""));passeFelder()}
+    return`<button ${s===6&&da&&KAL.misst()?'data-t="kalib"':`data-s="${s}"`}${s===schritt?' aria-current="step"':""} title="${sicher(`${s+1}. ${SCHRITTE[s].n}${z?", "+ZUSTAND[z]:""}. ${n}: ${w}${t?", "+t:""}`)}"><small>${n}${z?` <span class="z ${z}">${Zeichen[z]}</span>`:""}</small><b class="${k||""}">${sicher(w)}</b><small>${sicher(t||"")}</small></button>`}).join(""));passeFelder()}
 
 /* ---------- Bildseiten: das letzte Bild füllt den Bildschirm, alles andere liegt darüber ---------- */
 const mitBild=()=>schritt===6||schritt===2; // Autofokus und Aufnahme zeigen das Bild
@@ -362,17 +391,17 @@ function zeigeAnsicht(){
   const an=bildmodus(),h=document.documentElement,kal=ohneHimmel(),zu=kal?[...klein(),"guide","mount"]:klein();
   if(h.classList.contains("vollbild")!==an){h.classList.toggle("vollbild",an);scrollTo(0,0)}
   h.classList.toggle("mit-af",schritt===2);for(const f of ["guide","mount","histo","stern","afkurve","reihe"])h.classList.toggle("klein-"+f,an&&zu.includes(f));
-  h.classList.toggle("mit-anlage",an&&anlageAn());h.classList.toggle("mit-geraete",schritt===1&&offen);h.classList.toggle("mit-verlauf",schritt===6&&merk("verlauf")==="an");h.classList.toggle("mit-fokus",an&&!kal&&merk("fokus")==="an");h.classList.toggle("mit-fahren",an&&!kal&&merk("fahren")==="an");if(!an||!offen)fahrEnde();if(!an)nurBild=false;h.classList.toggle("nurbild",nurBild);
+  h.classList.toggle("mit-anlage",an&&anlageAn());h.classList.toggle("mit-geraete",schritt===1&&offen);h.classList.toggle("mit-verlauf",schritt===6&&merk("verlauf")==="an");h.classList.toggle("mit-fokus",an&&!kal&&merk("fokus")==="an");h.classList.toggle("mit-fahren",an&&!kal&&merk("fahren")==="an");if(!an&&schritt!==3||!offen)fahrEnde();if(!an)nurBild=false;h.classList.toggle("nurbild",nurBild);
   zeigeEbenen()}
 /* Menü neben dem Burgermenü: was über dem Bild liegt, und die Nachtsicht. Es bleibt offen, damit man mehreres umschalten kann.
    Ein roter Punkt am Knopf meldet ein Problem in einer ausgeblendeten Ebene. */
 let ebenenAuf=false;
 function zeigeEbenen(){
   const zu=klein(),af=schritt===2,tafel=(k,n)=>[k,n,!zu.includes(k)],wahl=(k,n)=>[k,n,merk(k)==="an"],m=montierung();
-  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm"),[...wahl("kuehlung","Kühlung"),!eig(KAM,"CCD_COOLER")?"Kamera hat keine":nimmtAuf()?"erst nach der Aufnahme":"anstelle des Histogramms"],[...wahl("kontrolle","Bildkontrolle"),"anstelle des Histogramms"]]),tafel("mount","Montierung"),wahl("fahren","Slew"),wahl("fokus","Fokussierer"),
+  const l=!bildmodus()?[]:[...(af?[tafel("stern","Stern"),tafel("afkurve","Fokuskurve"),tafel("reihe","Bilder je Position")]:[tafel("guide","Guiding"),tafel("histo","Histogramm"),[...wahl("kuehlung","Kühlung"),!eig(KAM,"CCD_COOLER")?"Kamera hat keine":"anstelle des Histogramms"],[...wahl("kontrolle","Bildkontrolle"),"anstelle des Histogramms"]]),tafel("mount","Montierung"),wahl("fahren","Slew"),wahl("fokus","Fokussierer"),
     ...(af?[]:[wahl("anlage","Anlage"),wahl("verlauf","Verlauf")]),["stretch","Bild strecken",stretchAn(),"ab dem nächsten Bild"]];
-  const kal=ohneHimmel(),sperr=k=>kal&&OHNEHIMMEL.includes(k);if(kal)l.forEach(x=>{if(sperr(x[0])){x[2]=false;x[3]="bei Kalibrierbildern aus"}});
-  const lage=!offen?{}:{kuehlung:rampeAktiv()&&["gut",KU.s.art==="waermen"?"wärmt auf":"kühlt ab"],histo:gesaettigt()&&["schlecht","gesättigt"],guide:busy(GUI)&&(A.verloren?["schlecht","ohne Leitstern"]:guidet()&&["gut","aktiv"]),mount:m.folgt&&!m.park&&gewaehlt(MON,"FILTER_MOUNT_LIST")&&["gut","führt nach"],anlage:anlageProblem()&&["schlecht","meldet ein Problem"]};
+  const kal=ohneHimmel(),sperr=k=>kal&&OHNEHIMMEL.includes(k);l.forEach(x=>{if(sperr(x[0])||x[0]==="kontrolle"&&!lights()){x[2]=x[0]==="kontrolle"&&!kal&&x[2];x[3]="bei Kalibrierbildern aus"}else if(x[0]==="kontrolle"&&x[2]&&!kontrolleZeigt())x[3]="erscheint mit der Aufnahme"});
+  const lage=!offen?{}:{kuehlung:rampeAktiv()&&["gut",KU.s.art==="waermen"?"wärmt auf":"kühlt ab"],histo:gesaettigt()&&["schlecht","gesättigt"],guide:imGuiding()&&(A.verloren?["schlecht","ohne Leitstern"]:guidet()&&["gut","aktiv"]),mount:m.folgt&&!m.park&&gewaehlt(MON,"FILTER_MOUNT_LIST")&&["gut","führt nach"],anlage:anlageProblem()&&["schlecht","meldet ein Problem"]};
   const zeile=(k,n,an,[farbe,text])=>`${bildchen(k)}<span>${n}${text?`<small class="${farbe}">${text}</small>`:""}</span><i aria-hidden="true">${an?"✓":""}</i>`;
   setze($("#tafeln"),l.map(([k,n,an,t])=>`<button type="button" data-tafel="${k}" aria-pressed="${an}"${sperr(k)||k==="stretch"&&!eig(KAM,"CCD_JPEG_SETTINGS")?" disabled":""}>${zeile(k,n,an,!sperr(k)&&lage[k]||["",t||""])}</button>`).join(""));
   const nacht=document.documentElement.classList.contains("nacht"),b=$("#ebenenknopf");setze($("#nacht"),zeile("mond","Nachtsicht",nacht,["",""]));$("#nacht").setAttribute("aria-pressed",nacht);
@@ -403,24 +432,26 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&nurBild){nurBild=fa
 
 /* Rechts unten: vor der Aufnahme der Plan, während der Aufnahme der Fortschritt. */
 function laufWerte(){
-  const p=P(),n=i=>zahl(KAM,"AGENT_IMAGER_STATS",i),f=filterJetzt(),o=[],sek=v=>komma(v,v<10&&v%1?1:0)+" s";
-  if(kalSerie()){const b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,r=n("EXPOSURE")||0,a=gewaehlt(KAM,"CCD_FRAME_TYPE");
-    o.push(zeile(`${n("FRAME")||0} von ${n("FRAMES")||0}`,"Bild"),zeile(KAL.sek(b)+(a==="DARK"&&n("PHASE")===3&&r>0?", noch "+Math.ceil(r)+" s":""),"Belichtung"));
-    if(b>=1)o.push(zeile(fortschritt([])[1].replace("fertig ","")+" Uhr","Fertig um"));
-    if(f&&a!=="DARK"&&a!=="BIAS")o.push(zeile(sicher(f),"Filter"));return o.join("")}
-  if(nimmtAuf()&&!sequenz()){const b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,r=n("EXPOSURE")||0;
-    o.push(zeile(`${n("FRAME")||0} von ${n("FRAMES")||0}`,"Bild"),zeile(sek(b)+(n("PHASE")===3&&r>0?", noch "+Math.ceil(r)+" s":""),"Belichtung"),zeile(fortschritt([])[1].replace("fertig ","")+" Uhr","Fertig um"))}
-  else if(sequenz())o.push(zeile(fortschritt([])[0],"Sequenz"),zeile(fortschritt([])[1],"Voraussichtlich"));
+  const p=P(),n=i=>zahl(KAM,"AGENT_IMAGER_STATS",i),f=filterJetzt(),o=[],sek=v=>komma(v,v<10&&v%1?1:0)+" s",a=kalSerie()&&gewaehlt(KAM,"CCD_FRAME_TYPE");
+  if(nimmtAuf()||sequenz()){
+    const x=bildStand(),b=zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,r=n("EXPOSURE")||0;
+    o.push(zeile(x?bildText(x):fortschritt([])[0],x?"Bild":"Sequenz"));
+    if(nimmtAuf()&&busy(KAM)==="EXPOSURE"&&b!==NSEQ.FLIPBILD)o.push(zeile((b<1?KAL.sek(b):sek(b))+(b>=2&&n("PHASE")===3&&r>0?", noch "+Math.ceil(r)+" s":""),"Belichtung"));
+    /* Bei Kalibrierbildern müssen Gain und Modus zu den Lights passen. */
+    const g=zahl(KAM,"CCD_GAIN","GAIN"),m=gewaehlt(KAM,"CCD_X_CCD_CONVERSION_GAIN");if(a&&!isNaN(g))o.push(zeile(komma(g,0)+(m?", "+sicher(m):""),"Gain"))}
   else if(p.weg&&p.weg!=="serie")o.push(zeile(sicher(p.weg),"Geplante Sequenz"));
   else if(p.anzahl&&p.zeit)o.push(zeile(`${p.anzahl} × ${sek(p.zeit)}`,"Geplant"),...(KAL.fertig()?[]:[zeile(dauer(p.anzahl*p.zeit),"Reine Belichtung")]));
   if(!nimmtAuf()&&!sequenz()&&p.start&&planStart()>Date.now()+6e4)o.push(zeile(p.start+" Uhr","Geplanter Start"));
-  if(f)o.push(zeile(sicher(f),"Filter"));return o.join("")}
+  if(f&&a!=="DARK"&&a!=="BIAS")o.push(zeile(sicher(f),"Filter"));return o.join("")}
 
 function zeigeAufnahme(){
+  $("#laufbalken").hidden=schritt!==6;const stand=offen&&schritt===6?belichtungsstand():null;balken($("#laufbalken"),stand);
+  $("#ladebild").hidden=schritt!==6||!offen||!(stand===1||A.laedt&&(langeBelichtung()||!nimmtAuf()));
   zeigeAnsicht();
   schalteVorschau();
-  const guiding=schritt===5&&!!busy(GUI),auf=schritt===6&&offen,af=schritt===2&&offen;
+  const guiding=schritt===5&&!!imGuiding(),auf=schritt===6&&offen,af=schritt===2&&offen;
   $("#aufnahme").hidden=!auf&&!guiding&&!af;$("#warnbox").hidden=schritt!==6||!A.warnungen.length;if(anlageAn())setze($("#anlagewerte"),anlageWerte());setze($("#lauf"),auf?laufWerte():"");
+  if(!auf&&!af&&offen&&(nimmtAuf()||schritt!==4&&Date.now()-A.lief<3e4)){zeigeBild();holeBildwerte()}
   if($("#aufnahme").hidden)return;
   $("#bild").hidden=!auf&&!af;$("#montierung").hidden=!auf&&!(af&&bildmodus());$("#meridian").hidden=$("#histofeld").hidden=!auf;$("#guide").hidden=af;
   for(const f of["#sternfeld","#afkurve","#reihe"])$(f).hidden=!af;if(!af)$("#marken").setAttribute("hidden","");

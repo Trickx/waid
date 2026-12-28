@@ -89,7 +89,7 @@ class Speicher:
             platten = json.loads(rufe("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,TRAN,FSTYPE,UUID,LABEL,PARTLABEL,SIZE,MOUNTPOINTS,RO,VENDOR,MODEL").stdout)["blockdevices"]
         except (ValueError, KeyError):
             raise Stopp("Die Laufwerke ließen sich nicht lesen.")
-        fest, erg = self.fest(), {}
+        fest, erg, self.belegt = self.fest(), {}, {}
         for p in platten:
             art = "usb" if p.get("tran") == "usb" else "sd" if p["name"].startswith("mmcblk") else None
             if p.get("type") != "disk" or not art or not p.get("size") or re.search(r"boot\d+$|rpmb$", p["name"]):
@@ -101,9 +101,12 @@ class Speicher:
                 offen += x.get("children") or []
             punkte = [m for t in teile for m in t.get("mountpoints") or [] if m]
             # Vom Schreibtisch automatisch eingehängte Sticks stören nicht, alles andere ist in Gebrauch.
-            if any(m != self.ordner and not m.startswith(("/media/", "/run/media/")) for m in punkte):
+            woanders = [m for m in punkte if m != self.ordner and not m.startswith(("/media/", "/run/media/"))]
+            if woanders:
+                self.belegt[art] = f"Steckt, ist aber schon als „{woanders[0]}“ eingehängt. Waid lässt es dort."
                 continue
             if any({t["path"], os.path.realpath(t["path"]), f"UUID={t.get('uuid')}", f"LABEL={t.get('label')}"} & fest for t in teile):
+                self.belegt[art] = "Steckt, ist auf diesem Rechner aber fest für einen anderen Ordner eingerichtet."
                 continue
             gut = sorted((t for t in teile if t.get("fstype") in FORMATE and t.get("partlabel") != "EFI System Partition"),
                          key=lambda t: -int(t["size"]))
@@ -401,6 +404,8 @@ class Speicher:
             m = medien.get(a)
             z = ziele[a] = {"da": bool(m)}
             if not m:
+                if a in self.belegt:
+                    z["belegt"] = self.belegt[a]
                 continue
             if a == aktiv:
                 s = os.statvfs(self.ordner)
