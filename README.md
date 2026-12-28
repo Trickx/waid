@@ -1,7 +1,9 @@
 # Waid
 
 Waid ist ein Webserver mit INDIGO-Schnittstelle. Seine übersichtlichen Seiten führen durch die Nacht am Teleskop.
-Er läuft direkt auf dem Astro-Rechner; auf iPad, Mac oder Handy genügt ein Browser.
+Er läuft direkt auf dem Astro-Rechner; auf Tablet oder Mac/PC genügt ein Browser.
+Der Name kommt vom Färberwaid, der Pflanze, aus der in Europa Indigo gewonnen wurde.
+Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Planung:** zeigt Dunkelheit, Höhe des Ziels, Mond und Meridian im Nachtverlauf und schlägt eine Startzeit vor. Ziele kommen auch als Export aus Telescopius
@@ -25,10 +27,6 @@ Er läuft direkt auf dem Astro-Rechner; auf iPad, Mac oder Handy genügt ein Bro
 | **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | |
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
-
-Der Name kommt vom Färberwaid, der Pflanze, aus der in Europa Indigo gewonnen wurde.
-
-Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 ## Stand
 
