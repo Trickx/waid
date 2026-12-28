@@ -54,6 +54,26 @@ Der Browser braucht außerdem Zugriff auf den INDIGO-Port 7624, denn von dort ho
 
 Waid liefert die Seiten und den Stand der Session über Port 8095. Live-Werte holt sich der Browser direkt vom INDIGO-Server über Port 7624. Das langsame Kühlen und Aufwärmen läuft als Skript in INDIGO. Der Dienst sieht dabei zu und meldet Probleme, auch ohne offene Seite.
 
+Im Detail, mit den Interna von INDIGO, den Schnittstellen und den Kommunikationswegen:
+
+![Architektur: Bausteine von Waid und INDIGO mit Netzwerk-Server, Bus, Agenten, Treibern und Schnittstellen](docs/architektur.png)
+
+<details>
+<summary>INDIGO-Agenten: wer steuert wen</summary>
+
+![Agenten: Scripting, Imager, Guider, Mount und Platesolver Agent mit den wichtigsten Properties](docs/agenten.png)
+
+</details>
+
+<details>
+<summary>Abläufe: Aufnahme mit Bild und Nachtsequenz mit Dithern</summary>
+
+![Abläufe: Nachrichten zwischen Browser, INDIGO, Agenten, Treibern und Waid](docs/ablaeufe.png)
+
+</details>
+
+Die Diagramme lassen sich mit draw.io bearbeiten: [architektur.drawio](docs/architektur.drawio).
+
 ## Entwicklung
 
 Ohne Installation starten, mit INDIGO auf einem anderen Rechner:
