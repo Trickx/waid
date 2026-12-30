@@ -7,6 +7,7 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Planung:** zeigt Dunkelheit, Höhe des Ziels, Mond und Meridian im Nachtverlauf und schlägt eine Startzeit vor. Ziele kommen auch als Export aus Telescopius
+- **3D-Ansicht:** zeigt den Weg des Ziels durch die ganze Nacht vor dem eigenen Panorama, auch aus Stellarium (Bild und `landscape.ini`). Mit durchsichtigem Himmel im Bild steht dabei, wann Haus oder Bäume das Ziel verdecken. Das Bild bleibt auf dem Rechner von Waid
 - **Sequenzen:** legt aus zwei Vorlagen Sequenzen in INDIGO an und setzt die Werte aus dem Plan ein, mit Kühlen, Zentrieren, Autofokus, Guiding, Meridian-Flip, Parken und Aufwärmen. Bearbeiten lassen sie sich in INDIGO A1 und in Waid auf die Vorlage zurücksetzen, Waid prüft vor dem Start, ob alles Nötige da ist. Der Sequenz-Viewer zeigt jeden Schritt und den Fortschritt
 - **Geräte:** zeigt alle Geräte auf einen Blick. Die wichtigsten Einstellungen lassen sich direkt ändern, nicht gebrauchte Geräte deaktivieren oder ausblenden. Was der Treiber darüber hinaus anbietet, steht unter „Weitere Einstellungen“. Namen und Reihenfolge der Felder stehen in JSON-Dateien unter `waid/profile`, eine je Geräteart und Hersteller
 - **Fokus:** zeigt die Autofokus-Kurve. „Manuell fokussieren“ misst Bild für Bild die Sterngröße oder den Fehler einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash, auch für die Guiding-Kamera

@@ -29,6 +29,7 @@ import handfokus  # noqa: E402
 import helligkeit  # noqa: E402
 import kuehlung  # noqa: E402
 import mitteilungen  # noqa: E402
+import panorama  # noqa: E402
 import speicher  # noqa: E402
 import system  # noqa: E402
 import telescopius  # noqa: E402
@@ -273,7 +274,7 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.antwort(json.dumps(profile(), ensure_ascii=False), art="application/json")
             if u.path == "/three-0.160.0.js":  # groß, und der Name ändert sich mit der Fassung
                 return self.antwort(datei(u.path[1:]), art="text/javascript", merken="max-age=2592000")
-            if u.path in ("/gemeinsam.js", "/rampe.js", "/session.js", "/aufnahme.js", "/fokus.js", "/kalibrierung.js", "/ziel.js", "/zielliste.js", "/ort.js", "/zugang.js", "/speicher.js", "/geraete.js", "/einstellungen.js", "/powerbox.js", "/filter.js", "/filterkurven.js", "/montierung.js", "/neustart.js", "/maske.js", "/fokusstern.js", "/sequenz.js", "/flip.js", "/nachtsequenz.js", "/testbild.js", "/mitteilungen.js", "/probe.js", "/nacht.js", "/menue.js", "/kuehlung.js", "/bildkontrolle.js", "/winkel.js", "/polar.js", "/ablauf.js", "/gesten.js", "/tasten.js",
+            if u.path in ("/gemeinsam.js", "/rampe.js", "/session.js", "/aufnahme.js", "/fokus.js", "/kalibrierung.js", "/ziel.js", "/zielliste.js", "/ort.js", "/zugang.js", "/speicher.js", "/geraete.js", "/einstellungen.js", "/powerbox.js", "/filter.js", "/filterkurven.js", "/montierung.js", "/neustart.js", "/maske.js", "/fokusstern.js", "/sequenz.js", "/flip.js", "/nachtsequenz.js", "/testbild.js", "/mitteilungen.js", "/probe.js", "/nacht.js", "/menue.js", "/kuehlung.js", "/bildkontrolle.js", "/winkel.js", "/polar.js", "/ablauf.js", "/gesten.js", "/tasten.js", "/panorama.js", "/himmel3d.js",
                           "/mount3d.js", "/OrbitControls.js"):
                 return self.antwort(datei(u.path[1:]), art="text/javascript")
             if u.path == "/logo.svg":
@@ -308,6 +309,11 @@ class Anfrage(BaseHTTPRequestHandler):
             if u.path == "/ziele/bild":  # die Adresse enthält die Zeit des Bildes, darum darf der Browser es behalten
                 b = zielliste.LISTE.hole_bild(q.get("id", ""), q.get("art", ""))
                 return self.antwort(b[0], art=b[1], merken="max-age=2592000") if b else self.fehler("Dieses Bild gibt es nicht.", 404)
+            if u.path == "/panorama":
+                return self.antwort(json.dumps(panorama.stand()), art="application/json")
+            if u.path == "/panorama/bild":  # die Adresse enthält die Fassung, darum darf der Browser es behalten
+                b = panorama.bild()
+                return self.antwort(b[0], art=b[1], merken="private, max-age=2592000") if b else self.fehler("Es gibt noch kein Panorama.", 404)
             if u.path == "/session/stand":
                 return self.antwort(json.dumps(lies_stand(), ensure_ascii=False), art="application/json")
             self.fehler("Diese Seite gibt es nicht.", 404)
@@ -346,6 +352,25 @@ class Anfrage(BaseHTTPRequestHandler):
                 except telescopius.Fehler as f:
                     code, erg = 409, {"fehler": str(f)}
                 return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json", marke=marke)
+            u = urlsplit(self.path)
+            if u.path == "/panorama/bild" and laenge > 0 or u.path == "/panorama" and 0 < laenge <= 200:
+                try:
+                    if laenge > panorama.GRENZE:
+                        raise telescopius.Fehler("Das Panorama ist zu groß.")
+                    daten = self.rfile.read(laenge)
+                    if u.path == "/panorama":
+                        d = json.loads(daten)
+                        if not isinstance(d, dict):
+                            raise ValueError
+                        panorama.tu(d)
+                    elif len(daten) < laenge:
+                        raise telescopius.Fehler("Das Panorama kam unvollständig an.")
+                    else:
+                        panorama.nimm(daten, {k: v[0] for k, v in parse_qs(u.query).items()})
+                    code, erg = 200, panorama.stand()
+                except telescopius.Fehler as f:
+                    code, erg = 409, {"fehler": str(f)}
+                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
             if self.path == "/session/stand" and 0 < laenge <= 65536:
                 aendere_stand(json.loads(self.rfile.read(laenge)))
                 return self.antwort("{}", art="application/json")

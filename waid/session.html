@@ -37,7 +37,7 @@
     <label title="Nur für Sequenzen mit Autofokus: Ändert sich die Temperatur am Fokussierer um so viel, fokussiert sie neu.">Fokus neu ab Δ°C<input name="fokusgrad" inputmode="decimal"></label>
     <div class="weg"><label>Sequenz<select name="weg"></select></label><button type="button" id="planablauf" title="Zeigt alle Schritte der gewählten Sequenz, auch mit noch nicht gespeicherten Eingaben">Ablauf</button></div>
   </form>
-  <figure id="ablauf" hidden><div class="kopf"><h3>Nachtverlauf</h3><span id="ablaufwerte"></span></div><p id="ablaufleer"></p><div id="ablaufbalken" class="verlaufsbild"></div><div id="ablaufzeit"></div><figcaption id="ablauftext"></figcaption></figure>
+  <figure id="ablauf" hidden><div class="kopf"><h3>Nachtverlauf</h3><span id="ablaufwerte"></span><button type="button" id="panoauf" title="Weg des Ziels durch die Nacht vor dem Panorama des Aufstellorts">3D</button></div><p id="ablaufleer"></p><div id="ablaufbalken" class="verlaufsbild"></div><div id="ablaufzeit"></div><figcaption id="ablauftext"></figcaption></figure>
   <div id="live"></div>
   <div id="geraete" hidden><div class="kopf"><h2>2. Geräte</h2><span id="geraetesumme" role="status"></span><label id="konfigwahl" title="Konfiguration in INDIGO: gewählte Geräte und ihre Einstellungen">Konfiguration<select id="konfig"></select></label><button type="button" id="kachelwahl">Kacheln</button><!-- Setup merken, Gegenstück in geraete.js: <button type="button" id="geraetemerken">Setup merken</button> --></div><div id="geraeteliste"></div></div>
   <div id="polar" hidden><div id="palage" role="status" aria-live="polite"></div>
@@ -120,6 +120,13 @@
   <section><dl class="werte" id="ortuhr"></dl><div id="ortstellen"></div><h3>Standort</h3><div id="ortjetzt"></div><h3>Gespeicherte Orte</h3><div id="ortliste"></div>
   <h3>Neuer Ort</h3><form id="ortform" autocomplete="off"><div class="felder"><label>Name<input name="name" type="text" maxlength="30"></label><label>Höhe (m), freiwillig<input name="hoehe" type="number" step="any" inputmode="numeric"></label></div><label>Koordinaten<input name="wo" type="text" maxlength="500" placeholder="50.1234, 10.5678" autocapitalize="off" spellcheck="false"></label><button type="submit" hidden></button><button type="button" id="orthier">Jetzigen Standort einsetzen</button></form></section>
   <p id="orthinweis" role="status"></p><div class="knoepfe"><button type="button" id="ortzu">Schließen</button><button type="button" id="ortja" class="haupt">Speichern und wählen</button></div></dialog>
+<dialog id="panofenster" class="popup" aria-labelledby="panotitel"><h2 id="panotitel" tabindex="-1" autofocus></h2>
+  <p class="problem" id="panofehler" role="alert" hidden></p>
+  <div id="panofeld" class="rot"><span id="panoleer" role="status"></span></div>
+  <div id="panosteuer" hidden><input type="range" id="panozeit" min="0" max="1" step="1" aria-label="Uhrzeit"><button type="button" id="panoganz">Ganze Nacht</button><button type="button" id="panoziel" aria-pressed="false" title="Hält das Ziel in der Bildmitte, auch beim Verschieben der Uhrzeit. Selbst drehen löst es">Ziel zentrieren</button><label id="panohofzeile" title="Kreis mit diesem Abstand um den Mond. Orange: Das Ziel steht darin"><span id="panohoftext"></span><input type="range" id="panohof" min="0" max="120" step="1" aria-label="Kreis um den Mond, Abstand in Grad"></label></div>
+  <p id="panowerte"></p><p id="panotext"></p>
+  <input type="file" id="panodatei" multiple accept="image/png,image/webp,image/jpeg,.ini" hidden>
+  <div class="knoepfe"><button type="button" id="panozu">Schließen</button><label id="panodrehfeld" title="angle_rotatez aus der landscape.ini. 0: Der linke Bildrand ist Osten" hidden>Drehung in °<input id="panodreh" inputmode="decimal"></label><button type="button" id="panoweg" hidden>Löschen</button><button type="button" id="panowahl"></button></div></dialog>
 <dialog id="zugfenster" class="popup" aria-labelledby="zugtitel"><h2 id="zugtitel" tabindex="-1" autofocus>Passwortschutz</h2>
   <p class="problem" id="zugfehler" role="alert" hidden></p>
   <section><form id="zugform"></form></section>
@@ -167,6 +174,7 @@
 <script src="/filter.js"></script>
 <script src="/geraete.js"></script>
 <script src="/ort.js"></script>
+<script src="/panorama.js"></script>
 <script src="/zugang.js"></script>
 <script src="/neustart.js"></script>
 <script src="/mitteilungen.js"></script>

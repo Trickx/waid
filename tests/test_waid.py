@@ -884,6 +884,31 @@ class T(unittest.TestCase):
             einst({"an": False}); m.melde("stern", "x"); self.assertEqual(titel(), []); self.assertIn('id="mitfenster"', ruf("/session")[1]); [self.assertIn(x, ruf(p)[1]) for p, x in (("/session", 'id="montfenster"'), ("/montierung.js", "parkIndigo"), ("/montierung.js", "MOUNT_PARK_SET"), ("/menue.js", 'data-mont="HIER"'), ("/menue.js", 'data-mont="HOMEPARK"'), ("/menue.js", 'data-mont="PARK"'), ("/menue.js", "/?parken"), ("/menue.js", "/?neu"))]; self.assertEqual(ruf_json("/session/stand", {"home": "west", "parkpos": {"HA": 6, "DEC": 90}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"home": None, "parkpos": None})[0], 200); self.assertIn("Benutzerschlüssel", ruf("/mitteilungen.js")[1])
         finally: M.ADRESSE, M.MITTEILUNGEN, M.time, M.speicher.stand, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
 
+    def test_panorama(self):
+        """Hochladen, Drehen und Löschen. Kaputtes und Fremdes ändert nichts."""
+        alt, z.SICHERUNG = z.SICHERUNG, tempfile.mkdtemp()
+        def roh(pfad, d, **kopf):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(BASIS + pfad, d, {"Origin": BASIS, **kopf})) as r: return r.status, r.read(), r.headers
+            except urllib.error.HTTPError as e:
+                with e: return e.code, e.read(), e.headers
+        stand = lambda: json.loads(ruf("/panorama")[1])
+        try:
+            self.assertEqual(stand(), {"da": False}); self.assertEqual(ruf("/panorama/bild")[0], 404); self.assertEqual(ruf_json("/panorama", {"dreh": 5})[0], 409)
+            png, webp = b"\x89PNG\r\n\x1a\n" + b"x" * 70000, b"RIFF1234WEBPVP8 "
+            for d, q in ((b"<svg/>", ""), (png, "?dreh=nan"), (png, "?dreh=400"), (png, "?oben=-10&unten=10"), (png, "?dreh=x")): self.assertEqual(roh("/panorama/bild" + q, d)[0], 409, q)
+            self.assertEqual(roh("/panorama/bild", png, Origin="http://boese.example")[0], 403); self.assertFalse(stand()["da"])
+            self.assertEqual(roh("/panorama/bild?dreh=90", png)[0], 200); s = stand(); self.assertEqual((s["da"], s["dreh"], s["oben"], s["unten"]), (True, 90, 90, -90))
+            c, d, k = roh("/panorama/bild?v=1", None); self.assertEqual((c, d, k["Content-Type"]), (200, png, "image/png")); self.assertIn("private", k["Cache-Control"])
+            self.assertEqual(os.stat(z.SICHERUNG + "/panorama.bild").st_mode & 0o777, 0o600)
+            self.assertEqual(ruf_json("/panorama", {"dreh": 91.5})[0], 200); self.assertEqual(stand(), {**s, "dreh": 91.5})
+            for d in ({}, [], {"dreh": None}, {"dreh": 999}): self.assertIn(ruf_json("/panorama", d)[0], (400, 409)); self.assertEqual(stand()["dreh"], 91.5)
+            self.assertEqual(roh("/panorama/bild?dreh=0", webp)[0], 200); self.assertEqual(roh("/panorama/bild", None)[2]["Content-Type"], "image/webp")
+            self.assertEqual(ruf_json("/panorama", {"was": "weg"})[0], 200); self.assertFalse(stand()["da"]); self.assertEqual(os.listdir(z.SICHERUNG), [])
+        finally: z.SICHERUNG = alt
+        for x in ('id="panofenster"', "/panorama.js", 'id="panoauf"'): self.assertIn(x, ruf("/")[1])
+        self.assertIn("export class Himmel", ruf("/himmel3d.js")[1])
+
     def test_nullen(self):
         """Montierung nullen: Datei und Fenster sind da, der Zwischenstand übersteht ein Neuladen."""
         self.assertIn('id="nullfenster"', ruf("/session")[1]); self.assertIn("MOUNT_ALIGNMENT_RESET", ruf("/neustart.js")[1]); self.assertIn("NULLEN.vergleiche", ruf("/polar.js")[1]); self.assertIn("paIdeal", ruf("/polar.js")[1]); self.assertIn("/?nullen", ruf("/menue.js")[1]); self.assertIn('id="pafahren"', ruf("/session")[1])
