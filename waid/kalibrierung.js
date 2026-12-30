@@ -31,12 +31,11 @@ const misst=()=>!!(S.kal&&S.kal.messung)&&(arbeitet||!!busy(KAM));
 
 /* ---------- Ablauf ---------- */
 /* Bildtyp, Anzahl, Belichtung und Objektname werden danach zurückgestellt. Was vorher galt, liegt auf dem Server,
-   damit es auch klappt, wenn das iPad während der Serie eingeschlafen ist. */
+   damit der Waid-Dienst es auch dann kann, wenn das iPad während der Serie eingeschlafen ist. */
 async function beginne(mehr){
   const b=eig(KAM,"AGENT_IMAGER_BATCH");if(!b)throw Error("Der Imager Agent ist nicht bereit.");
   const vor=S.kal||{COUNT:b.items.COUNT,EXPOSURE:b.items.EXPOSURE,OBJECT:wert(KAM,"CCD_LOCAL_MODE","OBJECT")};
-  meine=Date.now();
-  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,OBJECT:vor.OBJECT,art,fach:fach(),um:meine,...mehr}});
+  await speichere({kal:{COUNT:vor.COUNT,EXPOSURE:vor.EXPOSURE,OBJECT:vor.OBJECT,art,fach:fach(),um:Date.now(),...mehr},kalende:null});
   await schalte(KAM,"CCD_FRAME_TYPE",art)}
 async function beende(){
   const k=S.kal;if(!k)return;
@@ -44,22 +43,22 @@ async function beende(){
   await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:k.COUNT,EXPOSURE:k.EXPOSURE});
   if(k.OBJECT!=null&&k.OBJECT!==wert(KAM,"CCD_LOCAL_MODE","OBJECT"))await schreibe("Text",KAM,"CCD_LOCAL_MODE",{OBJECT:k.OBJECT});
   await speichere({kal:null})}
-/* Läuft jede Sekunde: Ist die Serie vorbei, wird das Ergebnis notiert und zurückgestellt. Das macht das Gerät, das sie gestartet hat.
-   Andere Geräte springen erst nach 15 s ein und fragen vorher den Server, sonst stellen zwei gleichzeitig um. */
-let raeumt=false, meine=0, ruhe=0;
-async function raeumeAuf(){
-  const k=S.kal,x=eig(KAM,"AGENT_START_PROCESS");
-  if(belegt()||!ruhe)ruhe=Date.now();
-  if(raeumt||arbeitet||!k||!offen||!x||Date.now()-geladen<3000||belegt()||Date.now()-k.um<(k.messung?6e5:5e3)||k.um!==meine&&Date.now()-ruhe<15e3)return;
-  raeumt=true;
-  try{
-    if(k.um!==meine){await hole();if(!S.kal||S.kal.um!==k.um||belegt())return}
-    if(!k.messung){
-      if(x.state==="Ok"&&zahl(KAM,"AGENT_IMAGER_STATS","FRAME")>=k.anzahl)await speichere({bilder:{...S.bilder,[k.fach||k.art]:{anzahl:k.anzahl,zeit:k.zeit,um:Date.now(),temp:zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")}}});
-      else fehler=`Die Serie ${ARTEN[k.art].n} ist nicht vollständig. `+(log[0]?log[0].t:"");
-    }
-    await beende();
-  }catch(e){zeigeFehler(e)}finally{raeumt=false}}
+/* Ist die Serie vorbei, stellt der Waid-Dienst alles zurück und notiert das Ergebnis, auch ohne offene Seite (kalibrierung.py).
+   Hier wird nur öfter nachgefragt, bis er fertig ist, und gemeldet, was fehlt. Im Probelauf gibt es keinen Dienst. */
+let holt=false, ende=null, probeRuhe=0;
+const unvollstaendig=e=>`Die Serie ${(ARTEN[e.art]||{n:"Kalibrierbilder"}).n} ist nicht vollständig${e.da?`, sie endete bei Bild ${e.da} von ${e.anzahl}`:""}.`;
+async function sieNach(){
+  if(!standDa)return;const e=S.kalende;
+  if(ende===null)ende=e?e.um:0;else if(e&&e.um!==ende){ende=e.um;zeigeFehler(Error(unvollstaendig(e)+(log[0]?" "+log[0].t:"")))}
+  if(PROBE)return raeumeProbe();
+  if(!S.kal||arbeitet||belegt()||holt||speichert)return;
+  holt=true;try{await hole()}finally{holt=false}}
+async function raeumeProbe(){
+  const k=S.kal;if(!k||k.messung||arbeitet||belegt()){probeRuhe=Date.now();return}
+  if(holt||Date.now()-probeRuhe<2e3)return;holt=true;
+  try{const da=zahl(KAM,"AGENT_IMAGER_STATS","FRAME")||0,ok=eig(KAM,"AGENT_START_PROCESS").state==="Ok"&&da>=k.anzahl;
+    await speichere(ok?{bilder:{...S.bilder,[k.fach||k.art]:{anzahl:k.anzahl,zeit:k.zeit,um:Date.now(),temp:zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")}}}:{kalende:{um:Date.now(),art:k.art,da,anzahl:k.anzahl}});
+    await beende()}catch(e){zeigeFehler(e)}finally{holt=false}}
 
 async function einzelbild(t){
   await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:1,EXPOSURE:t});
@@ -78,8 +77,9 @@ async function messe(){
   const ziel=W().ziel/100;const fi=filterJetzt();let t=gemessen()?gemessen().zeit:1;
   arbeitet=true;abbruch=false;proben=[];
   try{
-    await beginne({messung:true});
+    await beginne({messung:true});const um=S.kal.um;
     for(let i=0;i<10;i++){
+      if(i){await hole();if(!S.kal||S.kal.um!==um)throw Error("Die Messung war zu lange unterbrochen, INDIGO ist schon zurückgestellt. Bitte neu messen.")} // etwa weil das iPad schlief
       const h=await einzelbild(t);proben.push({t,hell:h.hell,dunkel:h.dunkel});plane();
       if(Math.abs(h.hell/ziel-1)<=.1){if(filterJetzt()!==fi)throw Error("Der Filter wurde während der Messung gewechselt. Bitte neu messen.");await speichere({flats:{...S.flats,[fi]:{zeit:t,ziel:W().ziel,hell:h.hell,dunkel:h.dunkel,gain:wert(KAM,"CCD_GAIN","GAIN"),um:Date.now()}}});return}
       // Ein ausgebranntes Bild verrät nicht, wie viel zu hell es ist.
@@ -94,7 +94,7 @@ async function nimmAuf(){
   const zeit=belichtung(),anzahl=W().anzahl;if(isNaN(zeit))throw Error(art==="FLAT"?"Erst die Helligkeit messen.":"Bitte die Belichtung eintragen.");
   arbeitet=true;
   try{
-    await beginne({anzahl,zeit});
+    await beginne({anzahl,zeit,objekt:objekt()});
     if(eig(KAM,"CCD_LOCAL_MODE"))await schreibe("Text",KAM,"CCD_LOCAL_MODE",{OBJECT:objekt()});
     await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:anzahl,EXPOSURE:zeit});
     M.bildZeit=Date.now();await starte(KAM,"EXPOSURE");
@@ -127,7 +127,8 @@ function pruefe(){
 function live(){
   let h="";
   if(proben.length&&art==="FLAT"||misst())h+=`<div class="werte">${proben.slice(-4).map(x=>zeile(proz(x.hell),"bei "+sek(x.t),Math.abs(x.hell*100/W("FLAT").ziel-1)<=.1?"gut":x.hell>.9?"schlecht":"mittel")).join("")}${misst()?zeile("…","Testbild läuft"):""}</div>`;
-  const e=(S.bilder||{})[fach()];
+  const e=(S.bilder||{})[fach()],x=S.kalende;
+  if(x&&x.art===art&&frisch(x.um)&&!belegt())h+=`<p style="color:var(--mi)">${uhr(x.um)}: ${unvollstaendig(x)}</p>`;
   if(e&&frisch(e.um)&&!belegt())h+=`<p>${e.anzahl} ${ARTEN[art].n} fertig um ${uhr(e.um)}, je ${sek(e.zeit)}${e.temp==null||isNaN(e.temp)?"":`, ${komma(e.temp)} °C`}</p>`;
   return h}
 function aktionen(da){
@@ -170,7 +171,7 @@ fenster.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)re
   else if(b.dataset.kf&&fix[b.dataset.kf])tu(fix[b.dataset.kf]);
   else if(b.dataset.kt)tu(T[b.dataset.kt])});
 fenster.addEventListener("close",()=>plane());
-setInterval(raeumeAuf,1000);
+setInterval(sieNach,1000);
 return{ARTEN,sek,zeige,misst,
   /* Noch nicht zurückgestellt: So lange dürfen keine Lights starten und keine neuen Werte an die Kamera gehen. */
   haengt:()=>arbeitet||!!S.kal&&(!S.kal.messung||!!busy(KAM)),

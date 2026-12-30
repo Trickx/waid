@@ -9,7 +9,7 @@ if [ "$1" = "--remove" ]; then
   systemctl disable --now waid-speicher.timer waid-speicher@anwenden.service 2>/dev/null || true
   rm -f /etc/systemd/system/waid-speicher@.service /etc/systemd/system/waid-speicher.timer /etc/udev/rules.d/99-waid-speicher.rules
   udevadm control --reload 2>/dev/null || true
-  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/zielliste.py" "$ziel/zugang.py" "$ziel/panorama.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt "$ziel"/profile/*.json
+  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/zielliste.py" "$ziel/zugang.py" "$ziel/panorama.py" "$ziel/kalibrierung.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt "$ziel"/profile/*.json
   rmdir "$ziel/profile" 2>/dev/null || true
   rmdir "$ziel" 2>/dev/null || true
   if grep -q '^waid:' /etc/passwd; then userdel waid || true; fi

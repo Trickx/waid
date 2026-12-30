@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -28,6 +29,7 @@ import bildkontrolle  # noqa: E402
 import fahren  # noqa: E402
 import handfokus  # noqa: E402
 import helligkeit  # noqa: E402
+import kalibrierung  # noqa: E402
 import kuehlung  # noqa: E402
 import mitteilungen  # noqa: E402
 import panorama  # noqa: E402
@@ -42,7 +44,7 @@ from seite import seite  # noqa: E402
 PORT = int(os.environ.get("WAID_PORT", "8095"))
 WURZEL = ""  # die Tests setzen hier einen eigenen Ordner ein
 STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float), "testzeit": (int, float),
-                "kal": dict, "kalwahl": dict, "bilder": dict, "flats": dict, "home": str, "parkpos": dict, "maske": dict, "handfokus": dict, "geraete": dict, "boxnamen": dict, "kurven": dict,
+                "kal": dict, "kalende": dict, "kalwahl": dict, "bilder": dict, "flats": dict, "home": str, "parkpos": dict, "maske": dict, "handfokus": dict, "geraete": dict, "boxnamen": dict, "kurven": dict,
                 "nullen": dict, "genullt": (int, float), "flip": dict, "nacht": dict, "sequenzen": dict, "gesehen": dict, "aus": dict, "kacheln": dict, "felder": dict, "orte": dict}
 SCHLOSS = threading.Lock()
 
@@ -120,16 +122,42 @@ def lies_stand():
 
 def aendere_stand(teil):
     """Übernimmt einzelne Felder, None löscht ein Feld. So stören sich iPad und Mac nicht."""
+    pruefe_felder(teil)
+    with SCHLOSS:
+        _uebernimm(teil)
+
+
+def pruefe_felder(teil):
     if not isinstance(teil, dict) or any(k not in STAND_FELDER or not (v is None or isinstance(v, STAND_FELDER[k]))
                                          for k, v in teil.items()):
         raise ValueError("unbekanntes Feld")
+
+
+def _uebernimm(teil):
+    """Nur mit SCHLOSS."""
+    stand = {k: v for k, v in {**lies_stand(), **teil}.items() if v is not None}
+    os.makedirs(telescopius.SICHERUNG, exist_ok=True)
+    pfad = os.path.join(telescopius.SICHERUNG, "session.json")
+    with open(pfad + ".neu", "w", encoding="utf-8") as f:
+        json.dump(stand, f, ensure_ascii=False)
+    os.replace(pfad + ".neu", pfad)
+
+
+def beende_kal(um, erg):
+    """Schließt eine Serie von Kalibrierbildern ab, wenn nicht inzwischen eine neue begonnen hat."""
     with SCHLOSS:
-        stand = {k: v for k, v in {**lies_stand(), **teil}.items() if v is not None}
-        os.makedirs(telescopius.SICHERUNG, exist_ok=True)
-        pfad = os.path.join(telescopius.SICHERUNG, "session.json")
-        with open(pfad + ".neu", "w", encoding="utf-8") as f:
-            json.dump(stand, f, ensure_ascii=False)
-        os.replace(pfad + ".neu", pfad)
+        stand = lies_stand()
+        k = stand.get("kal")
+        if not isinstance(k, dict) or k.get("um") != um:
+            return
+        jetzt, teil = int(time.time() * 1000), {"kal": None}
+        if erg and erg["ok"]:
+            bilder = stand.get("bilder")
+            teil["bilder"] = {**(bilder if isinstance(bilder, dict) else {}),
+                              str(k.get("fach") or k.get("art")): {"anzahl": k.get("anzahl"), "zeit": k.get("zeit"), "um": jetzt, "temp": erg["temp"]}}
+        elif erg:
+            teil["kalende"] = {"um": jetzt, "art": k.get("art"), "da": erg["da"], "anzahl": k.get("anzahl")}
+        _uebernimm(teil)
 
 
 def plan_dither():
@@ -625,7 +653,9 @@ class Dienst(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     print(f"Waid auf Port {PORT}, INDIGO {telescopius.INDIGO[0]}:{telescopius.INDIGO[1]}", flush=True)
-    autofokus.MITSCHRIFT.mithoerer = speicher.BEOBACHTET + handfokus.BEOBACHTET, lambda ind: (handfokus.RUECK.pruefe(ind), speicher.GUIDINGLOG.pruefe(ind))
+    kal = kalibrierung.Aufraeumer(lies_stand, beende_kal)
+    autofokus.MITSCHRIFT.mithoerer = (speicher.BEOBACHTET + handfokus.BEOBACHTET + kalibrierung.BEOBACHTET,
+                                      lambda ind: (handfokus.RUECK.pruefe(ind), speicher.GUIDINGLOG.pruefe(ind), kal.pruefe(ind)))
     mitteilungen.MITTEILUNGEN.starte()
     zielliste.LISTE.starte()
     bildkontrolle.KONTROLLE.bei_light = lambda pfad, zeit, ort: zielliste.LISTE.zaehle(pfad, zeit, ort, lies_stand().get("plan"))

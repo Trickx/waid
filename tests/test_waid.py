@@ -67,6 +67,7 @@ class Falsch(socketserver.StreamRequestHandler):
             else:
                 k = (v["device"], v["name"]); geschrieben.append(k)
                 if k[1] == "CCD_TEMPERATURE": Kamera.ziel = v["items"][0]["value"]; Kamera.ziele.append(Kamera.ziel)
+                elif k[1] == "CCD_FRAME_TYPE": welt[k][2].update({n: n == v["items"][0]["name"] for n in welt[k][2]})  # nur einer ist an
                 else: welt[k][2].update({i["name"]: i["value"] for i in v["items"]})
                 self.sende("set", *k, *welt[k])
     def sende(self, art, g, n, t, s, i):
@@ -805,6 +806,47 @@ class T(unittest.TestCase):
                 self.assertTrue(self.warte(lambda: welt[E][2]["EXPOSURE"] == 2)); self.assertTrue(self.warte(lambda: not os.path.exists(H._merkdatei())))
                 for d in ({}, {"ALT": "x", "FOKUS": 1}, {"ALT": 1, "FOKUS": -1}): self.assertEqual(ruf_json("/guidebelichtung", d)[0], 400, d)
         finally: H.STARTFRIST = alt; welt.pop(E, None); welt.pop(H.PROZESS, None)
+
+    def test_kalibrierung_aufraeumen(self):
+        """Nach einer Serie stellt der Dienst zurück, was noch von ihr stammt, und notiert das Ergebnis. Eine Seite ist dafür nicht nötig."""
+        import kalibrierung as K, bildkontrolle
+        self.assertGreater(K.RUHE, 3)  # bis 3 s nach der Serie zählt bildkontrolle.py noch ein Light
+        I, alt = "Imager Agent", (K.TAKT, K.RUHE, K.START, K.MESSUNG, K.NOCHMAL); K.TAKT, K.RUHE, K.START, K.MESSUNG, K.NOCHMAL = .05, .4, 1.2, 1.2, .3
+        typ = lambda: next(n for n, v in welt[K.TYP][2].items() if v)
+        def kal(um, art="DARK", n=20, zeit=180, **mehr): server.aendere_stand({"kal": {"COUNT": 60, "EXPOSURE": 120, "OBJECT": "M31", "art": art, "fach": art, "um": um, "anzahl": n, "zeit": zeit, "objekt": "Darks", **mehr}, "kalende": None})
+        def stelle(art="DARK", n=20, zeit=180, name="Darks"):
+            rundruf("CCD_FRAME_TYPE", **{k: k == art for k in ("LIGHT", "DARK", "FLAT")}); rundruf("AGENT_IMAGER_BATCH", COUNT=n, EXPOSURE=zeit); rundruf("CCD_LOCAL_MODE", OBJECT=name)
+        def serie(frame, ende="Ok"): rundruf("AGENT_START_PROCESS", "Busy", EXPOSURE=True); time.sleep(.3); rundruf("AGENT_IMAGER_STATS", FRAME=frame); rundruf("AGENT_START_PROCESS", ende, EXPOSURE=False)
+        weg = lambda: self.warte(lambda: "kal" not in server.lies_stand(), 4)
+        try:
+            welt[K.TYP] = ["Switch", "Ok", {"LIGHT": True, "DARK": False, "FLAT": False}]; welt[K.OBJEKT] = ["Text", "Ok", {"OBJECT": "M31"}]; welt[K.TEMPERATUR] = ["Number", "Ok", {"TEMPERATURE": -9.8}]
+            server.aendere_stand({"kal": None, "bilder": {"BIAS": {"anzahl": 50}}, "kalende": None})
+            with self.fokus() as m:
+                a = K.Aufraeumer(server.lies_stand, server.beende_kal); m.mithoerer = K.BEOBACHTET, a.pruefe
+                # vollständig: erst nach der Ruhe zurückstellen
+                kal(1); stelle(); serie(20); time.sleep(.2); self.assertEqual(typ(), "DARK"); self.assertTrue(weg())
+                self.assertEqual((typ(), welt[K.SERIE][2], welt[K.OBJEKT][2]["OBJECT"]), ("LIGHT", {"COUNT": 60, "EXPOSURE": 120}, "M31"))
+                s = server.lies_stand(); self.assertEqual({k: v for k, v in s["bilder"]["DARK"].items() if k != "um"}, {"anzahl": 20, "zeit": 180, "temp": -9.8}); self.assertIn("BIAS", s["bilder"]); self.assertNotIn("kalende", s)
+                # abgebrochen, und inzwischen hat jemand Anzahl und Name selbst geändert: Das bleibt stehen
+                kal(2, art="FLAT", n=30, zeit=2); stelle("FLAT", 30, 2); serie(12, "Alert"); rundruf("AGENT_IMAGER_BATCH", COUNT=5); rundruf("CCD_LOCAL_MODE", OBJECT="Eigen"); self.assertTrue(weg())
+                self.assertEqual((typ(), welt[K.SERIE][2], welt[K.OBJEKT][2]["OBJECT"]), ("LIGHT", {"COUNT": 5, "EXPOSURE": 2}, "Eigen"))
+                s = server.lies_stand(); self.assertEqual((s["kalende"]["art"], s["kalende"]["da"], s["kalende"]["anzahl"]), ("FLAT", 12, 30)); self.assertNotIn("FLAT", s["bilder"])
+                # Waid startet erst nach dem Ende der Serie: Sie zählt trotzdem
+                m.mithoerer = None; time.sleep(.3); stelle(); rundruf("AGENT_START_PROCESS", "Ok"); rundruf("AGENT_IMAGER_STATS", FRAME=20); kal(3)
+                a = K.Aufraeumer(server.lies_stand, server.beende_kal); m.mithoerer = K.BEOBACHTET, a.pruefe
+                time.sleep(.6); self.assertEqual(typ(), "DARK"); self.assertTrue(weg()); self.assertEqual(typ(), "LIGHT"); self.assertNotIn("kalende", server.lies_stand())
+                # nie gestartet: Die alte Bilderzahl gilt nicht
+                kal(4, n=15); self.assertTrue(weg()); self.assertEqual(server.lies_stand()["kalende"]["da"], 0)
+                # während einer Sequenz und einer laufenden Messung passiert nichts
+                welt[K.SEQUENZ] = ["Switch", "Ok", {"STATE": False}]; self.assertTrue(self.warte(lambda: True)); time.sleep(.3); rundruf("SEQUENCE_STATE", "Busy", g=K.SEQUENZ[0])
+                kal(5, messung=True); stelle("FLAT", 1, .5, "M31"); server.aendere_stand({"kal": {**server.lies_stand()["kal"], "art": "FLAT"}}); time.sleep(1.6); self.assertEqual(typ(), "FLAT")
+                rundruf("SEQUENCE_STATE", "Ok", g=K.SEQUENZ[0]); self.assertTrue(weg()); self.assertEqual((typ(), welt[K.SERIE][2]["COUNT"]), ("LIGHT", 60)); self.assertNotIn("kalende", server.lies_stand())
+                # Unsinn im Stand hält nichts auf und legt den Mitschreiber nicht lahm
+                server.aendere_stand({"kal": {"art": ["x"], "anzahl": "viele"}}); self.assertTrue(weg()); self.assertTrue(m.verbunden)
+                # eine neue Serie wird nicht vom Ende der alten gelöscht
+                m.mithoerer = None; time.sleep(.2); kal(7); server.beende_kal(6, None); self.assertEqual(server.lies_stand()["kal"]["um"], 7)
+        finally:
+            K.TAKT, K.RUHE, K.START, K.MESSUNG, K.NOCHMAL = alt; server.aendere_stand({"kal": None, "bilder": None, "kalende": None})
 
     def test_mitteilungen(self):
         """Einstellungen, Versand an einen nachgebauten Pushover-Dienst und die Störungen, die etwas auslösen."""
