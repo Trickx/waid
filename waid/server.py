@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable, NamedTuple, Optional
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 # „python3 -I“ nimmt den eigenen Ordner nicht in den Suchpfad auf.
@@ -151,6 +152,354 @@ def hierher(ziel):
     return ziel if re.fullmatch(r"/(?![/\\])[\x21-\x7e]*", ziel) else "/"
 
 
+# ---------- Was ein Browser schickt ----------
+
+def einzeln(text, leere=False):
+    """Felder einer Adresse oder eines Formulars, von mehrfachen das erste."""
+    return {k: v[0] for k, v in parse_qs(text, keep_blank_values=leere).items()}
+
+
+def lies_json(anfrage, laenge):
+    """Ein JSON-Objekt. Alles andere ist ein ValueError und damit eine ungültige Anfrage."""
+    d = json.loads(anfrage.rfile.read(laenge))
+    if not isinstance(d, dict):
+        raise ValueError("kein Objekt")
+    return d
+
+
+def lies_formular(anfrage, laenge):
+    return einzeln(anfrage.rfile.read(laenge).decode())
+
+
+def lies_formular_grob(anfrage, laenge):
+    """Ein Name von außen darf falsch kodierte Zeichen enthalten."""
+    return einzeln(anfrage.rfile.read(laenge).decode("utf-8", "replace"))
+
+
+def lies_nichts(anfrage, laenge):
+    """Der Handler liest den Körper selbst."""
+    return laenge
+
+
+# ---------- Routen ----------
+# Ein Handler bekommt die Anfrage und ihre Felder. Was er zurückgibt, geht als JSON hinaus.
+
+class Route(NamedTuple):
+    tun: Callable
+    fehler: Optional[int] = None  # Code für telescopius.Fehler als JSON, None: als Seite
+    dazu: Callable = dict         # was neben dem Fehler in der Antwort steht
+    grenze: int = 0               # so viele Bytes darf der Körper haben
+    lies: Callable = lies_json
+    mit_frage: bool = False       # erlaubt Felder in der Adresse
+
+
+GET, POST = {}, {}
+SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel")  # ohne Anmeldung geht es von hier zur Anmeldung
+JS = (
+    "gemeinsam.js", "rampe.js", "session.js", "aufnahme.js", "fokus.js", "kalibrierung.js", "ziel.js", "zielliste.js",
+    "ort.js", "zugang.js", "speicher.js", "geraete.js", "einstellungen.js", "powerbox.js", "filter.js",
+    "filterkurven.js", "montierung.js", "neustart.js", "maske.js", "fokusstern.js", "sequenz.js", "flip.js",
+    "nachtsequenz.js", "testbild.js", "mitteilungen.js", "probe.js", "nacht.js", "menue.js", "kuehlung.js",
+    "bildkontrolle.js", "winkel.js", "polar.js", "ablauf.js", "gesten.js", "tasten.js", "panorama.js", "himmel3d.js",
+    "mount3d.js", "OrbitControls.js",
+)
+STATISCH = {**{"/" + n: ("text/javascript", "no-store") for n in JS},
+            "/three-0.160.0.js": ("text/javascript", "max-age=2592000"),  # groß, und der Name ändert sich mit der Fassung
+            **{"/" + n: ("text/css", "no-store") for n in ("app.css", "tablet.css", "rahmen.css")},
+            "/logo.svg": ("image/svg+xml", "max-age=86400"), "/logo-180.png": ("image/png", "max-age=86400"),
+            "/app.webmanifest": ("application/manifest+json", "no-store")}
+
+
+def get(pfad, **mehr):
+    def merke(f):
+        GET[pfad] = Route(f, **mehr)
+        return f
+    return merke
+
+
+def post(pfad, grenze, fehler=409, **mehr):
+    def merke(f):
+        POST[pfad] = Route(f, fehler, grenze=grenze, **mehr)
+        return f
+    return merke
+
+
+# Seiten und alte Adressen
+
+@get("/")
+def startseite(a, q):
+    a.antwort(app_seite("session.html"))
+
+
+@get("/session")
+def alte_session(a, q):
+    """So hieß die Seite früher, Lesezeichen führen weiter hierher."""
+    frage = urlsplit(a.path).query
+    a.umleiten("/" + ("?" + frage if frage else ""))
+
+
+def weiter(q, **ziel):
+    return "/?" + urlencode({**ziel, **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}})
+
+
+@get("/pa")
+def alte_polar(a, q):
+    a.umleiten(weiter(q, schritt="polar"))
+
+
+@get("/kalibrierung")
+def alte_kalibrierung(a, q):
+    a.umleiten(weiter(q, kalibrierung=""))
+
+
+@get("/telescopius")
+def alte_telescopius(a, q):
+    a.umleiten("/?" + urlencode({"telescopius": ""}))
+
+
+@get("/telescopius/ziel")
+def ziel_von_telescopius(a, q):
+    """Diese Adresse steht in Telescopius."""
+    z = telescopius.lies_ziel(q)
+    a.umleiten("/?" + urlencode({"telescopius": "", **{k: w for k, w in z.items() if w is not None}}))
+
+
+# Anmeldung und Passwortschutz
+
+@get("/anmelden")
+def anmeldeseite(a, q):
+    a.umleiten("/") if a.erlaubt() else a.anmeldung(hierher(q.get("zu", "/")))
+
+
+@post("/anmelden", 4096, lies=lies_formular)
+def melde_an(a, d):
+    zu = hierher(d.get("zu", "/"))
+    try:
+        a.umleiten(zu, zugang.melde_an(d.get("passwort", "")))
+    except telescopius.Fehler as f:
+        a.anmeldung(zu, str(f), 403)
+
+
+@get("/zugang")
+def zugang_stand(a, q):
+    return {"an": zugang.an()}
+
+
+@post("/zugang", 2048)
+def zugang_stellen(a, d):
+    if "neu" not in d:
+        raise ValueError("neu")
+    marke = zugang.stelle(d.get("alt"), d["neu"]) or ""
+    a.json({"an": zugang.an()}, marke=marke)
+
+
+# Session
+
+@get("/session/stand")
+def stand_lesen(a, q):
+    return lies_stand()
+
+
+@post("/session/stand", 65536)
+def stand_aendern(a, d):
+    aendere_stand(d)
+    return {}
+
+
+@get("/profile")
+def profile_lesen(a, q):
+    return profile()
+
+
+# Ziel und Zielliste
+
+@get("/telescopius/lage", fehler=502)
+def ziel_lage(a, q):
+    return telescopius.ziel_daten(q.get("name", ""), plan_dither())
+
+
+@post("/telescopius/uebernehmen", 8192, fehler=400, lies=lies_formular_grob)
+def ziel_uebernehmen(a, d):
+    ziel = telescopius.lies_ziel(d)
+    getan = telescopius.uebernimm(ziel, d.get("wahl", ""), d.get("objekt") == "1", max(1, plan_dither()) if d.get("dithern") == "1" else 0)
+    plane_ziel(ziel)
+    return {"getan": getan + ["Plan der Session"]}
+
+
+@get("/ziele")
+def ziele_lesen(a, q):
+    try:
+        zielliste.LISTE.hole_karten(float(q.get("feld", "nan")))
+    except ValueError:
+        pass
+    return zielliste.LISTE.stand()
+
+
+@post("/ziele", 262144)
+def ziele_aendern(a, d):
+    neu, ergaenzt = zielliste.LISTE.tu(d)
+    if neu:
+        zielliste.LISTE.hole_karten()
+    return {**zielliste.LISTE.stand(), "neu": neu, "ergaenzt": ergaenzt}
+
+
+@get("/ziele/bild")
+def ziele_bild(a, q):
+    """Die Adresse enthält die Zeit des Bildes, darum darf der Browser es behalten."""
+    b = zielliste.LISTE.hole_bild(q.get("id", ""), q.get("art", ""))
+    a.antwort(b[0], art=b[1], merken="max-age=2592000") if b else a.fehler("Dieses Bild gibt es nicht.", 404)
+
+
+# Panorama
+
+@get("/panorama")
+def panorama_stand(a, q):
+    return panorama.stand()
+
+
+@post("/panorama", 200, mit_frage=True)
+def panorama_aendern(a, d):
+    panorama.tu(d)
+    return panorama.stand()
+
+
+@get("/panorama/bild")
+def panorama_bild(a, q):
+    """Die Adresse enthält die Fassung, darum darf der Browser es behalten."""
+    b = panorama.bild()
+    a.antwort(b[0], art=b[1], merken="private, max-age=2592000") if b else a.fehler("Es gibt noch kein Panorama.", 404)
+
+
+@post("/panorama/bild", sys.maxsize, lies=lies_nichts, mit_frage=True)
+def panorama_nehmen(a, laenge):
+    if laenge > panorama.GRENZE:
+        raise telescopius.Fehler("Das Panorama ist zu groß.")
+    daten = a.rfile.read(laenge)
+    if len(daten) < laenge:
+        raise telescopius.Fehler("Das Panorama kam unvollständig an.")
+    panorama.nimm(daten, einzeln(urlsplit(a.path).query))
+    return panorama.stand()
+
+
+# Bilder auswerten
+
+@get("/kalibrierung/helligkeit", fehler=400)
+def bild_helligkeit(a, q):
+    return helligkeit.miss(helligkeit.hole(q.get("bild", "")))
+
+
+@get("/bildwerte", fehler=400)
+def bild_werte(a, q):
+    return helligkeit.bildwerte(q.get("bild", ""))
+
+
+@get("/vorschau", fehler=400)
+def bild_vorschau(a, q):
+    a.antwort(helligkeit.vorschau(q.get("bild", "")), art="image/jpeg")
+
+
+@get("/bahtinov", fehler=400)
+def bild_maske(a, q):
+    return bahtinov.pruefe(q.get("bild", ""))
+
+
+@get("/sterne", fehler=400)
+def bild_sterne(a, q):
+    try:
+        ort = tuple(float(q[k]) for k in ("x", "y")) if "x" in q and "y" in q else None
+        if ort and not all(0 <= v < 1e5 for v in ort):
+            raise ValueError
+        return handfokus.pruefe(q.get("bild", ""), ort)
+    except ValueError:
+        raise telescopius.Fehler("Ungültiger Ort.")
+
+
+# Laufende Dienste
+
+@get("/bildkontrolle")
+def bildkontrolle_stand(a, q):
+    return bildkontrolle.KONTROLLE.stand()
+
+
+@get("/kuehlung")
+def kuehlung_stand(a, q):
+    return kuehlung.RAMPE.stand()
+
+
+@get("/autofokus")
+def autofokus_stand(a, q):
+    return autofokus.MITSCHRIFT.stand()
+
+
+@post("/autofokus", 200)
+def autofokus_ankuendigen(a, d):
+    autofokus.MITSCHRIFT.kuendige_an(d)
+    return {}
+
+
+@post("/guidebelichtung", 200)
+def guidebelichtung_ankuendigen(a, d):
+    handfokus.RUECK.kuendige_an(d)
+    return {}
+
+
+@post("/montierung/fahren", 200)
+def montierung_fahren(a, d):
+    return {"faehrt": fahren.FAHRT.melde(d.get("nr"), d.get("richtung"), d.get("an") is True)}
+
+
+@get("/mitteilungen")
+def mitteilungen_stand(a, q):
+    return mitteilungen.MITTEILUNGEN.stand()
+
+
+@post("/mitteilungen", 4096, dazu=lambda: mitteilungen.MITTEILUNGEN.stand())
+def mitteilungen_stellen(a, d):
+    m = mitteilungen.MITTEILUNGEN
+    m.teste() if d.get("test") is True else m.stelle(d)
+    return m.stand()
+
+
+# Rechner
+
+@get("/rechner")
+def rechner_stand(a, q):
+    return rechner()
+
+
+@get("/zeit")
+def zeit_lesen(a, q):
+    return system.uhr()
+
+
+@post("/zeit", 2048)
+def zeit_stellen(a, d):
+    system.stelle_uhr(d.get("jetzt"))
+    return system.uhr()
+
+
+@get("/speicher")
+def speicher_stand(a, q):
+    return speicher.oeffentlich()
+
+
+@post("/speicher", 200, dazu=lambda: speicher.oeffentlich())
+def speicher_tun(a, d):
+    speicher.tu(d.get("was"))
+    return speicher.oeffentlich()
+
+
+@get("/system")
+def system_stand(a, q):
+    return {"start": system.START} if "kurz" in q else system.stand()
+
+
+@post("/system", 200)
+def system_tun(a, d):
+    system.tu(d.get("was"))
+    return {"start": system.START}
+
+
 class Anfrage(BaseHTTPRequestHandler):
     timeout = 15
 
@@ -176,6 +525,14 @@ class Anfrage(BaseHTTPRequestHandler):
             self.keks(marke)
         self.end_headers()
         self.wfile.write(daten)
+
+    def json(self, erg, code=200, marke=None):
+        text = json.dumps(erg, ensure_ascii=False)
+        try:
+            text.encode()
+        except UnicodeEncodeError:  # etwa ein Dateiname, der kein UTF-8 ist
+            text = json.dumps(erg)
+        self.antwort(text, code, "application/json", marke=marke)
 
     def fehler(self, text, code=400):
         self.antwort(seite("Nicht übernommen", f'<h1>Nicht übernommen</h1><p class="hinweis">{html.escape(text)}</p>'
@@ -210,113 +567,15 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.fehler("Unbekannter Servername.", 403)
             u = urlsplit(self.path)
             if not self.darf_hinein():
-                if u.path in ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel"):
+                if u.path in SEITEN:
                     return self.umleiten("/anmelden?" + urlencode({"zu": self.path}))
-                return self.antwort('{"fehler": "Bitte anmelden."}', 401, "application/json")
-            q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
-            if u.path == "/anmelden":
-                if self.erlaubt():
-                    return self.umleiten("/")
-                return self.anmeldung(hierher(q.get("zu", "/")))
-            if u.path == "/zugang":
-                return self.antwort(json.dumps({"an": zugang.an()}), art="application/json")
-            if u.path == "/zeit":
-                return self.antwort(json.dumps(system.uhr()), art="application/json")
-            if u.path == "/telescopius/ziel":  # diese Adresse steht in Telescopius
-                z = telescopius.lies_ziel(q)
-                return self.umleiten("/?" + urlencode({"telescopius": "", **{k: w for k, w in z.items() if w is not None}}))
-            if u.path == "/telescopius/lage":
-                try:
-                    code, erg = 200, telescopius.ziel_daten(q.get("name", ""), plan_dither())
-                except telescopius.Fehler as f:
-                    code, erg = 502, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if u.path == "/telescopius":
-                return self.umleiten("/?" + urlencode({"telescopius": ""}))
-            if u.path == "/pa":
-                return self.umleiten("/?" + urlencode({"schritt": "polar", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
-            if u.path == "/":
-                return self.antwort(app_seite("session.html"))
-            if u.path == "/session":  # so hieß die Seite früher, Lesezeichen führen weiter hierher
-                return self.umleiten("/" + ("?" + u.query if u.query else ""))
-            if u.path == "/kalibrierung":
-                return self.umleiten("/?" + urlencode({"kalibrierung": "", **{k: q[k] for k in ("probe", "tempo", "indigo") if k in q}}))
-            if u.path in ("/kalibrierung/helligkeit", "/bildwerte"):
-                bild = q.get("bild", "")
-                try:
-                    code, erg = 200, helligkeit.bildwerte(bild) if u.path == "/bildwerte" else helligkeit.miss(helligkeit.hole(bild))
-                except telescopius.Fehler as f:
-                    code, erg = 400, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if u.path == "/bahtinov":
-                try:
-                    code, erg = 200, bahtinov.pruefe(q.get("bild", ""))
-                except telescopius.Fehler as f:
-                    code, erg = 400, {"fehler": str(f), **getattr(f, "zusatz", {})}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if u.path == "/sterne":
-                try:
-                    ort = tuple(float(q[k]) for k in ("x", "y")) if "x" in q and "y" in q else None
-                    if ort and not all(0 <= v < 1e5 for v in ort):
-                        raise ValueError
-                    code, erg = 200, handfokus.pruefe(q.get("bild", ""), ort)
-                except telescopius.Fehler as f:
-                    code, erg = 400, {"fehler": str(f), **getattr(f, "zusatz", {})}
-                except ValueError:
-                    code, erg = 400, {"fehler": "Ungültiger Ort."}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if u.path == "/vorschau":
-                try:
-                    return self.antwort(helligkeit.vorschau(q.get("bild", "")), art="image/jpeg")
-                except telescopius.Fehler as f:
-                    return self.antwort(json.dumps({"fehler": str(f)}, ensure_ascii=False), 400, "application/json")
-            if u.path == "/profile":
-                return self.antwort(json.dumps(profile(), ensure_ascii=False), art="application/json")
-            if u.path == "/three-0.160.0.js":  # groß, und der Name ändert sich mit der Fassung
-                return self.antwort(datei(u.path[1:]), art="text/javascript", merken="max-age=2592000")
-            if u.path in ("/gemeinsam.js", "/rampe.js", "/session.js", "/aufnahme.js", "/fokus.js", "/kalibrierung.js", "/ziel.js", "/zielliste.js", "/ort.js", "/zugang.js", "/speicher.js", "/geraete.js", "/einstellungen.js", "/powerbox.js", "/filter.js", "/filterkurven.js", "/montierung.js", "/neustart.js", "/maske.js", "/fokusstern.js", "/sequenz.js", "/flip.js", "/nachtsequenz.js", "/testbild.js", "/mitteilungen.js", "/probe.js", "/nacht.js", "/menue.js", "/kuehlung.js", "/bildkontrolle.js", "/winkel.js", "/polar.js", "/ablauf.js", "/gesten.js", "/tasten.js", "/panorama.js", "/himmel3d.js",
-                          "/mount3d.js", "/OrbitControls.js"):
-                return self.antwort(datei(u.path[1:]), art="text/javascript")
-            if u.path == "/logo.svg":
-                return self.antwort(datei("logo.svg"), art="image/svg+xml", merken="max-age=86400")
-            if u.path == "/logo-180.png":
-                with open(os.path.join(ORDNER, "logo-180.png"), "rb") as f:
-                    return self.antwort(f.read(), art="image/png", merken="max-age=86400")
-            if u.path in ("/app.css", "/tablet.css", "/rahmen.css"):
-                return self.antwort(datei(u.path[1:]), art="text/css")
-            if u.path == "/app.webmanifest":
-                return self.antwort(datei("app.webmanifest"), art="application/manifest+json")
-            if u.path == "/rechner":
-                return self.antwort(json.dumps(rechner()), art="application/json")
-            if u.path == "/autofokus":
-                return self.antwort(json.dumps(autofokus.MITSCHRIFT.stand()), art="application/json")
-            if u.path == "/kuehlung":
-                return self.antwort(json.dumps(kuehlung.RAMPE.stand(), ensure_ascii=False), art="application/json")
-            if u.path == "/bildkontrolle":
-                return self.antwort(json.dumps(bildkontrolle.KONTROLLE.stand()), art="application/json")
-            if u.path == "/mitteilungen":
-                return self.antwort(json.dumps(mitteilungen.MITTEILUNGEN.stand(), ensure_ascii=False), art="application/json")
-            if u.path == "/speicher":
-                return self.antwort(json.dumps(speicher.oeffentlich(), ensure_ascii=False), art="application/json")
-            if u.path == "/system":
-                return self.antwort(json.dumps({"start": system.START} if "kurz" in q else system.stand(), ensure_ascii=False), art="application/json")
-            if u.path == "/ziele":
-                try:
-                    zielliste.LISTE.hole_karten(float(q.get("feld", "nan")))
-                except ValueError:
-                    pass
-                return self.antwort(json.dumps(zielliste.LISTE.stand(), ensure_ascii=False), art="application/json")
-            if u.path == "/ziele/bild":  # die Adresse enthält die Zeit des Bildes, darum darf der Browser es behalten
-                b = zielliste.LISTE.hole_bild(q.get("id", ""), q.get("art", ""))
-                return self.antwort(b[0], art=b[1], merken="max-age=2592000") if b else self.fehler("Dieses Bild gibt es nicht.", 404)
-            if u.path == "/panorama":
-                return self.antwort(json.dumps(panorama.stand()), art="application/json")
-            if u.path == "/panorama/bild":  # die Adresse enthält die Fassung, darum darf der Browser es behalten
-                b = panorama.bild()
-                return self.antwort(b[0], art=b[1], merken="private, max-age=2592000") if b else self.fehler("Es gibt noch kein Panorama.", 404)
-            if u.path == "/session/stand":
-                return self.antwort(json.dumps(lies_stand(), ensure_ascii=False), art="application/json")
-            self.fehler("Diese Seite gibt es nicht.", 404)
+                return self.json({"fehler": "Bitte anmelden."}, 401)
+            if u.path in STATISCH:
+                return self.statisch(u.path[1:], *STATISCH[u.path])
+            route = GET.get(u.path)
+            if not route:
+                return self.fehler("Diese Seite gibt es nicht.", 404)
+            self.fuehre_aus(route, einzeln(u.query, leere=True))
         except telescopius.Fehler as f:
             self.fehler(str(f))
 
@@ -327,137 +586,32 @@ class Anfrage(BaseHTTPRequestHandler):
                 return self.fehler("Die Anfrage kam nicht von dieser Seite.", 403)
             laenge = int(self.headers.get("Content-Length") or 0)
             if not self.darf_hinein():
-                return self.antwort('{"fehler": "Bitte anmelden."}', 401, "application/json")
-            if self.path == "/anmelden" and 0 < laenge <= 4096:
-                d = {k: v[0] for k, v in parse_qs(self.rfile.read(laenge).decode()).items()}
-                zu = hierher(d.get("zu", "/"))
-                try:
-                    return self.umleiten(zu, zugang.melde_an(d.get("passwort", "")))
-                except telescopius.Fehler as f:
-                    return self.anmeldung(zu, str(f), 403)
-            if self.path in ("/zugang", "/zeit") and 0 < laenge <= 2048:
-                d, marke = json.loads(self.rfile.read(laenge)), None
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    if self.path == "/zeit":
-                        system.stelle_uhr(d.get("jetzt"))
-                        erg = system.uhr()
-                    else:
-                        if "neu" not in d:
-                            raise ValueError
-                        marke = zugang.stelle(d.get("alt"), d["neu"]) or ""
-                        erg = {"an": zugang.an()}
-                    code = 200
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json", marke=marke)
+                return self.json({"fehler": "Bitte anmelden."}, 401)
             u = urlsplit(self.path)
-            if u.path == "/panorama/bild" and laenge > 0 or u.path == "/panorama" and 0 < laenge <= 200:
-                try:
-                    if laenge > panorama.GRENZE:
-                        raise telescopius.Fehler("Das Panorama ist zu groß.")
-                    daten = self.rfile.read(laenge)
-                    if u.path == "/panorama":
-                        d = json.loads(daten)
-                        if not isinstance(d, dict):
-                            raise ValueError
-                        panorama.tu(d)
-                    elif len(daten) < laenge:
-                        raise telescopius.Fehler("Das Panorama kam unvollständig an.")
-                    else:
-                        panorama.nimm(daten, {k: v[0] for k, v in parse_qs(u.query).items()})
-                    code, erg = 200, panorama.stand()
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/session/stand" and 0 < laenge <= 65536:
-                aendere_stand(json.loads(self.rfile.read(laenge)))
-                return self.antwort("{}", art="application/json")
-            if self.path == "/montierung/fahren" and 0 < laenge <= 200:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    code, erg = 200, {"faehrt": fahren.FAHRT.melde(d.get("nr"), d.get("richtung"), d.get("an") is True)}
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/autofokus" and 0 < laenge <= 200:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    autofokus.MITSCHRIFT.kuendige_an(d)
-                    code, erg = 200, {}
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/guidebelichtung" and 0 < laenge <= 200:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                handfokus.RUECK.kuendige_an(d)
-                return self.antwort("{}", art="application/json")
-            if self.path == "/mitteilungen" and 0 < laenge <= 4096:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                m = mitteilungen.MITTEILUNGEN
-                try:
-                    m.teste() if d.get("test") is True else m.stelle(d)
-                    code, erg = 200, m.stand()
-                except telescopius.Fehler as f:
-                    code, erg = 409, {**m.stand(), "fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/speicher" and 0 < laenge <= 200:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    speicher.tu(d.get("was"))
-                    code, erg = 200, speicher.oeffentlich()
-                except telescopius.Fehler as f:
-                    code, erg = 409, {**speicher.oeffentlich(), "fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/system" and 0 < laenge <= 200:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    system.tu(d.get("was"))
-                    code, erg = 200, {"start": system.START}
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path == "/ziele" and 0 < laenge <= 262144:
-                d = json.loads(self.rfile.read(laenge))
-                if not isinstance(d, dict):
-                    raise ValueError
-                try:
-                    neu, ergaenzt = zielliste.LISTE.tu(d)
-                    if neu:
-                        zielliste.LISTE.hole_karten()
-                    code, erg = 200, {**zielliste.LISTE.stand(), "neu": neu, "ergaenzt": ergaenzt}
-                except telescopius.Fehler as f:
-                    code, erg = 409, {"fehler": str(f)}
-                return self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
-            if self.path != "/telescopius/uebernehmen" or not 0 < laenge <= 8192:
-                return self.fehler("Ungültige Anfrage.")
-            q = {k: v[0] for k, v in parse_qs(self.rfile.read(laenge).decode("utf-8", "replace")).items()}
-            try:
-                ziel = telescopius.lies_ziel(q)
-                getan = telescopius.uebernimm(ziel, q.get("wahl", ""), q.get("objekt") == "1",
-                                              max(1, plan_dither()) if q.get("dithern") == "1" else 0)
-                plane_ziel(ziel)
-                code, erg = 200, {"getan": getan + ["Plan der Session"]}
-            except telescopius.Fehler as f:
-                code, erg = 400, {"fehler": str(f)}
-            self.antwort(json.dumps(erg, ensure_ascii=False), code, "application/json")
+            route = POST.get(u.path)
+            if not route or not 0 < laenge <= route.grenze or self.path != u.path and not route.mit_frage:
+                raise ValueError
+            self.fuehre_aus(route, route.lies(self, laenge))
         except telescopius.Fehler as f:
             self.fehler(str(f))
         except ValueError:
             self.fehler("Ungültige Anfrage.")
+
+    def fuehre_aus(self, route, d):
+        """Was der Handler zurückgibt, geht als JSON hinaus. Bei None hat er selbst geantwortet."""
+        try:
+            erg = route.tun(self, d)
+        except telescopius.Fehler as f:
+            if route.fehler is None:
+                raise  # als Seite, siehe do_GET und do_POST
+            return self.json({**route.dazu(), "fehler": str(f), **getattr(f, "zusatz", {})}, route.fehler)
+        if erg is not None:
+            self.json(erg)
+
+    def statisch(self, name, art, merken):
+        with open(os.path.join(ORDNER, name), "rb") as f:
+            daten = f.read()
+        self.antwort(daten if art.startswith("image/png") else daten.decode(), art=art, merken=merken)
 
     def log_message(self, muster, *werte):
         pfad = getattr(self, "path", None)  # fehlt, wenn eine Verbindung ohne Anfrage abläuft

@@ -884,6 +884,34 @@ class T(unittest.TestCase):
             einst({"an": False}); m.melde("stern", "x"); self.assertEqual(titel(), []); self.assertIn('id="mitfenster"', ruf("/session")[1]); [self.assertIn(x, ruf(p)[1]) for p, x in (("/session", 'id="montfenster"'), ("/montierung.js", "parkIndigo"), ("/montierung.js", "MOUNT_PARK_SET"), ("/menue.js", 'data-mont="HIER"'), ("/menue.js", 'data-mont="HOMEPARK"'), ("/menue.js", 'data-mont="PARK"'), ("/menue.js", "/?parken"), ("/menue.js", "/?neu"))]; self.assertEqual(ruf_json("/session/stand", {"home": "west", "parkpos": {"HA": 6, "DEC": 90}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"home": None, "parkpos": None})[0], 200); self.assertIn("Benutzerschlüssel", ruf("/mitteilungen.js")[1])
         finally: M.ADRESSE, M.MITTEILUNGEN, M.time, M.speicher.stand, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
 
+    def test_routen(self):
+        """Jede Route weist ab, was nicht passt, und jede Datei, die eine Seite lädt, wird auch ausgeliefert."""
+        def roh(pfad, d, **kopf):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(BASIS + pfad, d, {"Origin": BASIS, **kopf})) as r: return r.status, r.read().decode()
+            except urllib.error.HTTPError as e:
+                with e: return e.code, e.read().decode()
+        self.assertGreater(len(server.POST), 10); self.assertGreater(len(server.GET), 20)
+        for pfad, route in server.POST.items():
+            with self.subTest(pfad):
+                self.assertEqual(roh(pfad, b"{}", Origin="http://boese.example")[0], 403)
+                self.assertEqual(roh(pfad, b"")[0], 400)
+                if route.grenze < 1e6: self.assertEqual(roh(pfad, b"x" * (route.grenze + 1))[0], 400)
+                if not route.mit_frage: self.assertEqual(roh(pfad + "?a=1", b"{}")[0], 400)
+                if route.lies is server.lies_json:
+                    for d in (b"[]", b"5", b"null", b"{kaputt", b"\xff"): c, t = roh(pfad, d); self.assertEqual(c, 400, d); self.assertIn("Ungültige Anfrage.", t)
+        self.assertEqual(roh("/gibtsnicht", b"{}")[0], 400); self.assertEqual(ruf("/gibtsnicht")[0], 404)
+        for pfad in server.STATISCH:
+            with urllib.request.urlopen(BASIS + pfad) as r: self.assertTrue(r.read(), pfad)
+        for name in ("session.html", "anmelden.html"):
+            for x in re.findall(r'(?:src|href)="(/[\w.-]+\.\w+)"', server.datei(name)): self.assertIn(x, server.STATISCH)
+        self.assertEqual({p for p in server.zugang.OFFEN} - set(server.STATISCH), {"/anmelden"})
+        for x in server.SEITEN: self.assertIn(x, server.GET)
+        # ein Dateiname, der kein UTF-8 ist, darf die Antwort nicht verhindern
+        alt = server.GET["/rechner"]; server.GET["/rechner"] = server.Route(lambda a, q: {"name": "ä\udcff"})
+        try: self.assertEqual(json.loads(ruf("/rechner")[1]), {"name": "ä\udcff"})
+        finally: server.GET["/rechner"] = alt
+
     def test_panorama(self):
         """Hochladen, Drehen und Löschen. Kaputtes und Fremdes ändert nichts."""
         alt, z.SICHERUNG = z.SICHERUNG, tempfile.mkdtemp()
