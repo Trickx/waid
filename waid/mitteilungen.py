@@ -35,7 +35,7 @@ EREIGNISSE = {
     "stern": ("Leitstern verloren", "Das Guiding misst nicht mehr, oft Wolken oder Tau", "dringend"),
     "guiding": ("Guiding schlecht oder aus", "Während der Aufnahme, Fehler über 2″ im Mittel von 2 min", "wichtig"),
     "stockt": ("Aufnahme steht oder bricht ab", "Nicht, wenn du selbst abbrichst", "dringend"),
-    "montierung": ("Montierung in Gefahr", "Nachführung aus, Flip fehlgeschlagen oder überfällig", "dringend"),
+    "montierung": ("Montierung in Gefahr", "Nachführung aus, Flip fehlgeschlagen oder überfällig, auch ohne Aufnahme", "dringend"),
     "geraet": ("Gerät getrennt", "Kamera, Montierung oder Fokussierer während der Aufnahme", "dringend"),
     "speicher": ("Speicherziel ausgefallen oder voll", "SD-Karte oder USB-Stick fehlt, oder unter 2 GB frei", "dringend"),
     "indigo": ("INDIGO antwortet nicht", "Während einer Aufnahme länger als 1 min", "dringend"),
@@ -301,10 +301,10 @@ class Mitteilungen:
         zustand = w.get(SEQUENZ if self.sequenz else (KAMERA, START), {}).get("state")
         lang, was = self.auf_ende - self.auf, f" ({self.was})" if self.was else ""
         if self.riss:  # INDIGO war weg, wie es ausging, weiß niemand
-            self.melde("stockt", "INDIGO ist wieder da, aber es läuft keine Aufnahme mehr.")
+            self.melde("stockt", "INDIGO ist wieder da, aber es läuft keine Aufnahme mehr." + self._parkstand(w))
             self.riss = False
         elif zustand == "Alert" and quelle not in self.abbruch:
-            self.melde("stockt", ("Die Sequenz" if self.sequenz else "Die Aufnahme") + was + " ist mit einem Fehler abgebrochen.")
+            self.melde("stockt", ("Die Sequenz" if self.sequenz else "Die Aufnahme") + was + " ist mit einem Fehler abgebrochen." + self._parkstand(w))
         elif zustand == "Ok" and quelle not in self.abbruch and lang > 60:
             n = _zahl(self._i(w, (KAMERA, "AGENT_IMAGER_STATS"), "FRAME"))
             self.melde("fertig", ("Die Sequenz" + was + (" ist nach einem Fehler vorzeitig beendet." if self.panne else " ist durch.") + self._parkstand(w) if self.sequenz else f"{int(n or 0)} Bilder{was} sind aufgenommen."))
@@ -313,7 +313,21 @@ class Mitteilungen:
 
     def _parkstand(self, w):
         x = self._i(w, (MONTIERUNG, "MOUNT_PARK"), "PARKED")
-        return "" if x is None else " Die Montierung ist geparkt." if x is True else " Die Montierung ist nicht geparkt."
+        folgt = " und führt weiter nach" if self._i(w, (MONTIERUNG, "MOUNT_TRACKING"), "ON") is True else ""
+        return "" if x is None else " Die Montierung ist geparkt." if x is True else f" Die Montierung ist nicht geparkt{folgt}."
+
+    def _meridian(self, w, zeit):
+        """Führt die Montierung über den Meridian nach? Das zählt auch ohne Aufnahme, etwa nach einem Abbruch: Dann flippt und parkt niemand mehr."""
+        i, l = lambda *a: self._i(w, *a), []  # noqa: E731
+        dec, ha, bis = (_zahl(i(LAGE, n)) for n in ("DEC_JNOW", "HA", "TIME_TO_TRANSIT"))
+        west = i((MONTIERUNG, "MOUNT_SIDE_OF_PIER"), "WEST") is True
+        if dec is None or abs(dec) >= 85 or i((MONTIERUNG, "MOUNT_TRACKING"), "ON") is not True:
+            return l
+        if bis is not None and 0 < bis < .25 and (self.auf or west):
+            l.append(("meridian", 0, f"Das Ziel geht in {max(1, round(bis * 60))} min durch den Meridian."))
+        if ha is not None and west and .5 + zeit / 3600 < ha < 8:
+            l.append(("montierung", 60, f"Seit {round(ha * 60)} min hinter dem Meridian, aber kein Flip."))
+        return l
 
     def stoerungen(self, w, jetzt):
         """Was gerade nicht stimmt: Kennung, Wartezeit in Sekunden, Text."""
@@ -336,7 +350,7 @@ class Mitteilungen:
             self.guide, self.weg = [], 0.0
         if not auf:
             self.hatte.clear()
-            return l
+            return l + self._meridian(w, 0)
         for f, name in GERAETE:
             if any(v is True for k, v in w.get(f, {}).get("items", {}).items() if k != "NONE"):
                 self.hatte.add(f)
@@ -389,13 +403,7 @@ class Mitteilungen:
             l.append(("guiding", 60, "Das Guiding läuft nicht mehr, die Aufnahme schon."))
         if nimmt and i((MONTIERUNG, "MOUNT_TRACKING"), "OFF") is True:
             l.append(("montierung", 15, "Die Nachführung ist aus, die Aufnahme läuft."))
-        dec, ha, bis = (_zahl(i(LAGE, n)) for n in ("DEC_JNOW", "HA", "TIME_TO_TRANSIT"))
-        if dec is not None and abs(dec) < 85 and i((MONTIERUNG, "MOUNT_TRACKING"), "ON") is True:
-            if bis is not None and 0 < bis < .25:
-                l.append(("meridian", 0, f"Das Ziel geht in {max(1, round(bis * 60))} min durch den Meridian."))
-            if ha is not None and i((MONTIERUNG, "MOUNT_SIDE_OF_PIER"), "WEST") is True and .5 + zeit / 3600 < ha < 8:
-                l.append(("montierung", 60, f"Seit {round(ha * 60)} min hinter dem Meridian, aber kein Flip."))
-        return l
+        return l + self._meridian(w, zeit)
 
     @property
     def hat_guidet(self):

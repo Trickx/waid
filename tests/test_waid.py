@@ -869,6 +869,15 @@ class T(unittest.TestCase):
             serie(True); lauf(90); serie(False, "Alert"); lauf(10); self.assertEqual(titel(), [("Aufnahme steht oder bricht ab", "2")])
             serie(True); lauf(90); w[K, "AGENT_ABORT_PROCESS"] = {**e("Busy", ABORT=True), "neu": True}; m.ereignis(ind, (K, "AGENT_ABORT_PROCESS")); serie(False, "Alert"); lauf(10); self.assertEqual(titel(), [])
             serie(True); lauf(20); serie(False); lauf(10); self.assertEqual(titel(), [])  # Probebild
+            # Nach einem Abbruch führt die Montierung weiter nach: Auch ohne Aufnahme muss die Warnung am Meridian kommen, aber nur auf der falschen Seite
+            texte = lambda: (m.verschicke(), [f.get("message", "") for _, f in post], post.clear())[1]
+            w[B, "MOUNT_PARK"] = e(PARKED=False); w[B, "MOUNT_SIDE_OF_PIER"] = e(EAST=False, WEST=True); w[L]["items"].update(HA=23.9, TIME_TO_TRANSIT=1); serie(True); lauf(90); serie(False, "Alert"); lauf(10)
+            self.assertEqual(texte(), ["Die Aufnahme (M31) ist mit einem Fehler abgebrochen. Die Montierung ist nicht geparkt und führt weiter nach."])
+            w[L]["items"]["HA"] = .4; lauf(120); self.assertEqual(texte(), []); w[L]["items"]["HA"] = .6; lauf(120); self.assertEqual(texte(), ["Seit 36 min hinter dem Meridian, aber kein Flip."]); lauf(300); self.assertEqual(texte(), [])  # nur einmal
+            w[B, "MOUNT_TRACKING"] = e(ON=False, OFF=True); w[B, "MOUNT_PARK"] = e(PARKED=True); lauf(90); self.assertIn("Wieder in Ordnung.", texte()); lauf(300); self.assertEqual(texte(), [])  # geparkt
+            w[B, "MOUNT_TRACKING"] = e(ON=True, OFF=False); w[B, "MOUNT_SIDE_OF_PIER"] = e(EAST=True, WEST=False); lauf(300); self.assertEqual(texte(), [])  # schon geflippt
+            m.arten["meridian"] = "still"; w[L]["items"].update(HA=23.8, TIME_TO_TRANSIT=.2); lauf(5); self.assertEqual(texte(), []); w[B, "MOUNT_SIDE_OF_PIER"] = e(EAST=False, WEST=True); lauf(5); self.assertEqual(texte(), ["Das Ziel geht in 12 min durch den Meridian."]); m.arten["meridian"] = "aus"
+            w[B, "MOUNT_SIDE_OF_PIER"] = e(EAST=True, WEST=False); w[L]["items"].update(HA=20, TIME_TO_TRANSIT=4); lauf(90); texte()
             # Ohne Internet bleibt es liegen und kommt später, nach 15 min verfällt es
             M.ADRESSE, gut = "http://127.0.0.1:1", M.ADRESSE; m.melde("fertig", "x"); self.assertEqual(titel(), []); self.assertIn("nicht erreichbar", m.stand()["letzte"]["text"]); M.ADRESSE = gut; self.assertEqual(titel(), []); uhr[0] += 31; self.assertEqual(len(titel()), 1)
             m.melde("fertig", "x"); uhr[0] += 901; self.assertEqual(titel(), [])

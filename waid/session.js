@@ -219,9 +219,9 @@ function pruefGuiding(){
     else if(r.px>1.5)c.warn(`Guiding läuft, Fehler seit dem Start ${komma(r.v,2)}″`,"Das ist mehr als 1,5 Pixel im Bild.");
     else c.ok(`Guiding läuft, Fehler seit dem Start ${komma(r.v,2)}${r.e}`)}
   return c.l}
-function alarme(){ // nur während der Aufnahmen, knapper Arbeitsspeicher und ein ausgefallenes Speicherziel immer
+function alarme(){ // nur während der Aufnahmen; knapper Arbeitsspeicher, ein ausgefallenes Speicherziel und eine Montierung hinter dem Meridian immer
   const a=[...rechnerAlarme(),...SPEICHER.alarme(),...kuehlAlarme()],q=plansequenz();
-  if(!nimmtAuf())return a;
+  if(!nimmtAuf())return[...a,...meridianAlarm(montierung())];
   if(kalSerie()){ // ohne Himmel zählen nur Speicher und, bei Darks, die Temperatur
     if(gewaehlt(KAM,"CCD_FRAME_TYPE")==="DARK"&&P().temp!=null&&wert(KAM,"CCD_COOLER","ON")===true&&Math.abs(zahl(KAM,"CCD_TEMPERATURE","TEMPERATURE")-P().temp)>2)a.push("Der Sensor hält die Temperatur nicht.");
     if(SPEICHER.frei()<500)a.push("Der Speicher ist fast voll.");

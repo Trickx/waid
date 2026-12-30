@@ -77,7 +77,7 @@ const naechstes=m=>ereignisse(m)[0];
 const inSek=(m,h)=>(h-m.ha)*3600/1.0027379;
 function meridianAlarm(m){
   const a=[];
-  if(A.flip)a.push("Der Meridian-Flip ist um "+uhr(A.flip)+" fehlgeschlagen.");
+  if(A.flip&&nimmtAuf())a.push("Der Meridian-Flip ist um "+uhr(A.flip)+" fehlgeschlagen.");
   if(m.folgt&&!m.pol&&m.seite==="WEST"&&m.ha>0&&m.ha<8){
     const n=naechstes(m),frei=n&&n.flip?Math.max(0,n.h)+.25+Math.max(zahl(KAM,"AGENT_IMAGER_BATCH","EXPOSURE")||0,Number(P().zeit)||0)/3600:GRENZE.meridian;
     if(m.ha>frei)a.push("Seit "+dauer(-inSek(m,0))+" hinter dem Meridian, aber kein Flip. Kollisionsgefahr!")}
