@@ -39,7 +39,7 @@ function zeige(){
   const punkt=laeuft&&wahl||aktiv;
   const neu=Object.keys(NAMEN).map(a=>{const x=s.ziele[a],aus=!x.da||!!x.problem;
     return`<div class="zeile"><label class="wahl${aus?" aus":""}"><input type="radio" name="ziel" value="${a}"${a===punkt?" checked":""}${aus||sp||laeuft?" disabled":""}><span>${NAMEN[a]}${a===aktiv?' <b class="z ok">wird benutzt</b>':""}<small>${sicher(text(a))}</small></span></label>${a===aktiv&&weg?`<button type="button" data-sp="aus" aria-label="${NAMEN[a]} auswerfen"${sp||laeuft?" disabled":""}>Auswerfen</button>`:""}</div>`}).join("")
-    +`<label class="wahl"><input type="checkbox" name="protokolle"${s.protokolle?" checked":""}${laeuft?" disabled":""}><span>Protokolle mitspeichern<small>Guiding, INDIGO, Waid und Systemmeldungen, getrennt im Ordner „logs“</small></span></label>`;
+    +`<label class="wahl"><input type="checkbox" name="protokolle"${s.protokolle?" checked":""}${laeuft?" disabled":""}><span>Protokolle mitspeichern<small>Guiding, INDIGO, Waid, Systemmeldungen, Ereignisse und Nachtberichte, getrennt im Ordner „logs“</small></span></label>`;
   if(z.dataset.stand!==neu){z.dataset.stand=neu;z.innerHTML=neu}
   // Der Grund steht direkt über den Knöpfen, damit ein grauer Knopf nie ohne Erklärung bleibt.
   const h=$("#speicherhinweis");

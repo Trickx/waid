@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import ereignisse
 import kuehlung
 import speicher
 import telescopius
@@ -26,7 +27,8 @@ FRAGEN = (SEQUENZ, STATS, LAGE, (KAMERA, START), (GUIDER, START), (KAMERA, ABBRU
           (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "CCD_LOCAL_MODE"), (KAMERA, "CCD_TEMPERATURE"), (KAMERA, "CCD_COOLER"),
           (KAMERA, "CCD_COOLER_POWER"), (KAMERA, "CCD_X_CCD_FAN"),
           (KAMERA, "FILTER_CCD_LIST"), (KAMERA, "FILTER_FOCUSER_LIST"), (GUIDER, "FILTER_CCD_LIST"), (MONTIERUNG, "FILTER_MOUNT_LIST"),
-          (GUIDER, "CCD_LENS_FOV"), (GUIDER, "AGENT_GUIDER_SETTINGS"), (MONTIERUNG, "MOUNT_TRACKING"), (MONTIERUNG, "MOUNT_SIDE_OF_PIER"), (MONTIERUNG, "MOUNT_PARK"), (KAMERA, "AGENT_PAUSE_PROCESS"))
+          (GUIDER, "CCD_LENS_FOV"), (GUIDER, "AGENT_GUIDER_SETTINGS"), (MONTIERUNG, "MOUNT_TRACKING"), (MONTIERUNG, "MOUNT_SIDE_OF_PIER"), (MONTIERUNG, "MOUNT_PARK"), (KAMERA, "AGENT_PAUSE_PROCESS"),
+          (KAMERA, "FOCUSER_POSITION"), (KAMERA, "FOCUSER_TEMPERATURE"))
 GERAETE = (((KAMERA, "FILTER_CCD_LIST"), "Die Kamera"), ((MONTIERUNG, "FILTER_MOUNT_LIST"), "Die Montierung"),
            ((GUIDER, "FILTER_CCD_LIST"), "Die Guiding-Kamera"), ((KAMERA, "FILTER_FOCUSER_LIST"), "Der Fokussierer"))
 BILDART = {"FLAT": "Flats", "DARKFLAT": "Flatdarks", "DARK": "Darks", "BIAS": "Biases"}
@@ -43,6 +45,7 @@ EREIGNISSE = {
     "fokus": ("Autofokus misslungen", "Während der Aufnahme, sie läuft mit dem alten Fokus weiter", "normal"),
     "meridian": ("Meridian und Flip", "15 min vorher und wenn der Flip geschafft ist", "still"),
     "fertig": ("Aufnahmen fertig", "Serie oder Sequenz ist durch", "normal"),
+    "bericht": ("Zusammenfassung der Nacht", "Wenn die Nacht vorbei ist: geparkt, 30 min ohne Aufnahme oder beim Herunterfahren", "still"),
     "kuehlung": ("Kühlen oder Aufwärmen fertig", "Auch wenn die Sequenz oder eine Konfiguration kühlt", "still"),
 }
 TYPEN = {"aus": None, "still": -1, "normal": 0, "wichtig": 1, "dringend": 2}
@@ -50,6 +53,7 @@ WIEDERHOLE, HOECHSTENS = 60, 3600   # dringend: jede Minute, höchstens eine Stu
 GILT = 900.0                        # ohne Internet so lange weiter versuchen
 RUHE = 60.0                         # so lange muss eine Störung weg sein, bevor sie wieder zählt
 SCHLUESSEL = re.compile(r"[A-Za-z0-9]{30}")
+MITHOERER = []                      # bekommt jede Mitteilung, auch wenn Pushover aus ist: Kennung, Titel, Text, Art
 VERLOREN = re.compile(r"stars? to reappear|No guide stars found|No stars detected", re.I)
 
 
@@ -97,7 +101,7 @@ def rufe(pfad, felder):
 class Mitteilungen:
     def __init__(self):
         self.schloss, self.neu, self.aus = threading.RLock(), threading.Event(), threading.Event()
-        self.schlange, self.letzte, self.belege = [], None, {}
+        self.schlange, self.letzte, self.belege, self.ind = [], None, {}, None
         self.vergiss()
         d = self._lies()
         arten = d.get("arten") if isinstance(d.get("arten"), dict) else {}
@@ -176,12 +180,16 @@ class Mitteilungen:
         with self.schloss:
             self.letzte = {"zeit": int(time.time() * 1000), "text": text, "gut": gut}
 
-    def melde(self, k, text, typ=None):
+    def melde(self, k, text, typ=None, dazu=None):
         with self.schloss:
             typ = typ or self.arten[k]
+        if TYPEN[typ] is not None:
+            for f in MITHOERER:
+                f(k, EREIGNISSE[k][0], text, typ)
+        with self.schloss:
             if not self.an or TYPEN[typ] is None:
                 return
-            self.schlange.append({"k": k, "felder": self._felder(typ, EREIGNISSE[k][0], text), "bis": time.monotonic() + GILT, "ab": 0.0})
+            self.schlange.append({"k": k, "felder": {**self._felder(typ, EREIGNISSE[k][0], text), **(dazu or {})}, "bis": time.monotonic() + GILT, "ab": 0.0})
             del self.schlange[:-20]
         self.neu.set()
 
@@ -248,8 +256,11 @@ class Mitteilungen:
 
     def ereignis(self, ind, f):
         """Nach jeder Nachricht von INDIGO."""
-        w, jetzt = ind.werte, time.monotonic()
+        w, jetzt, buch = ind.werte, time.monotonic(), ereignisse.BUCH
         for t in ind.meldungen:
+            if flip := re.search(r"Meridian flip (failed|started|finished)", t, re.I):
+                buch.schreibe("flip", zustand={"failed": "fehler", "started": "start", "finished": "fertig"}[flip[1].lower()])
+            buch.fokus_fehl = buch.fokus_fehl or bool(re.search("Focusing failed", t, re.I))
             if re.search(r"Meridian flip (failed|started)", t, re.I):
                 self.flip = jetzt if "failed" in t.lower() else 0.0
             if self.auf and re.search("Meridian flip finished", t, re.I):
@@ -258,13 +269,16 @@ class Mitteilungen:
                 self.melde("fokus", "Der Autofokus ist misslungen. Die Aufnahme läuft mit dem alten Fokus weiter.")
             elif self.auf and self.sequenz and re.search("Recovered from failure at recovery point", t, re.I):
                 self.panne = self.zuletzt or "unbekannt"
-                self.melde("stockt", f"Die Sequenz hört nach einem Fehler vorzeitig auf: {self.panne}")
+                text = f"Die Sequenz hört nach einem Fehler vorzeitig auf: {self.panne}"
+                buch.schreibe("stoerung", kennung="stockt", text=text)
+                self.melde("stockt", text)
             self.zuletzt = t.strip()[:150]
             if re.search("Guiding recovered", t, re.I):
                 self.weg = 0.0
             elif self._busy(w, (GUIDER, START)) and VERLOREN.search(t) and self._i(w, (KAMERA, START), "FOCUSING") is not True:
                 self.weg = self.weg or jetzt
         del ind.meldungen[:]
+        buch.wechsel(w, f)
         if f in ((KAMERA, ABBRUCH), (SKRIPT, ABBRUCH)) and w.get(f, {}).get("neu"):
             self.abbruch[f[0]] = jetzt
         elif f == STATS and f in w and self._busy(w, (GUIDER, START)):
@@ -286,11 +300,17 @@ class Mitteilungen:
         seq = self._busy(w, SEQUENZ)
         an = seq or self._busy(w, (KAMERA, START)) and any(self._i(w, (KAMERA, START), i) is True for i in ("EXPOSURE", "STREAMING"))
         if an:
-            if not self.auf:
+            neu, vorher = not self.auf, self.was
+            if neu:
                 self.auf, self.sequenz, self.bild, self.abbruch, self.panne = jetzt, seq, jetzt, {}, ""
             self.sequenz, self.auf_ende, self.riss = self.sequenz or seq, 0.0, False
             art = next((n for k, n in BILDART.items() if self._i(w, (KAMERA, "CCD_FRAME_TYPE"), k) is True), None)
             self.was = art or str(self._i(w, (KAMERA, "CCD_LOCAL_MODE"), "OBJECT") or "")
+            if neu:
+                serie = {} if seq else {k: _zahl(self._i(w, (KAMERA, "AGENT_IMAGER_BATCH"), n)) for k, n in (("belichtung", "EXPOSURE"), ("anzahl", "COUNT"))}
+                ereignisse.BUCH.schreibe("aufnahme_start", was="Sequenz" if seq else "Serie", objekt=self.was or None, **serie)
+            elif self.was != vorher and self.was:
+                ereignisse.BUCH.schreibe("objekt", objekt=self.was)
             return True
         if not self.auf:
             return False
@@ -300,6 +320,9 @@ class Mitteilungen:
         quelle = SKRIPT if self.sequenz else KAMERA
         zustand = w.get(SEQUENZ if self.sequenz else (KAMERA, START), {}).get("state")
         lang, was = self.auf_ende - self.auf, f" ({self.was})" if self.was else ""
+        ende = "unbekannt" if self.riss else "abgebrochen" if quelle in self.abbruch else "fehler" if zustand == "Alert" else "vorzeitig" if self.panne else "fertig"
+        ereignisse.BUCH.schreibe("aufnahme_ende", was="Sequenz" if self.sequenz else "Serie", objekt=self.was or None, ergebnis=ende, minuten=round(lang / 60, 1),
+                                 bilder=None if self.sequenz else _zahl(self._i(w, (KAMERA, "AGENT_IMAGER_STATS"), "FRAME")))
         if self.riss:  # INDIGO war weg, wie es ausging, weiß niemand
             self.melde("stockt", "INDIGO ist wieder da, aber es läuft keine Aufnahme mehr." + self._parkstand(w))
             self.riss = False
@@ -419,6 +442,10 @@ class Mitteilungen:
         self.gesehen = jetzt if self.auf else 0.0
         self._werte(l, jetzt)
         r = kuehlung.RAMPE.stand()
+        if r["laeuft"] and not self.rampe:
+            ereignisse.BUCH.schreibe("kuehlung", zustand="start", text=r.get("text"))
+        elif self.rampe and not r["laeuft"]:
+            ereignisse.BUCH.schreibe("kuehlung", zustand={"fertig": "fertig", "fehler": "fehler"}.get(r.get("phase"), "ende"), text=r.get("text"))
         if self.rampe and self.rampe != r.get("phase") and not r["laeuft"]:
             if r.get("phase") == "fertig":
                 self.melde("kuehlung", r["text"])
@@ -433,13 +460,19 @@ class Mitteilungen:
             da.setdefault((k, re.sub(r"[\d,−]+", "", text)), (warte, text))  # die Zahlen darin laufen mit
         for s, (warte, text) in da.items():
             a = self.akt.setdefault(s, {"seit": jetzt, "gemeldet": False})
-            a["zuletzt"] = jetzt
+            a["zuletzt"], a["text"] = jetzt, text
             if not a["gemeldet"] and jetzt - a["seit"] >= warte:
                 a["gemeldet"] = True
+                ereignisse.BUCH.schreibe("hinweis" if s[0] == "meridian" else "stoerung", kennung=s[0], text=text)
                 self.melde(s[0], text)
         for s in [s for s, a in self.akt.items() if s not in da and (not a["gemeldet"] or jetzt - a["zuletzt"] > RUHE)]:
             if self.akt.pop(s)["gemeldet"] and s[0] != "meridian" and not any(x[0] == s[0] for x in self.akt):
+                ereignisse.BUCH.schreibe("entwarnung", kennung=s[0])
                 self._entwarne(s[0])
+
+    def offen(self):
+        """Die Störungen, die gerade gemeldet sind."""
+        return list(dict.fromkeys(a["text"] for a in list(self.akt.values()) if a.get("gemeldet") and a.get("text")))
 
     lief, gekuehlt, zuletzt = False, False, ""
 
@@ -472,21 +505,30 @@ class Mitteilungen:
                     ind._lies(1, 1, lambda: False)
                     if (KAMERA, START) in ind.werte:
                         self._werte_weg()
+                        if self.ind is None:
+                            ereignisse.BUCH.schreibe("indigo", zustand="verbunden")
+                        self.ind = ind
                         self.pruefe(ind.werte)
             except telescopius.Fehler:
                 pass
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"Mitteilungen: {e!r}\n")
+            if self.ind is not None:
+                ereignisse.BUCH.schreibe("indigo", zustand="getrennt")
+            self.ind = None
             if ind is not None:
                 ind.s.close()
             self.riss = bool(self.auf)
             if self.gesehen and time.monotonic() - self.gesehen > 60 and "indigo" not in self.akt:
-                self.akt["indigo"] = {}
-                self.melde("indigo", "Seit über 1 min keine Verbindung. Ob die Aufnahme weiterläuft, ist unklar.")
+                text = "Seit über 1 min keine Verbindung. Ob die Aufnahme weiterläuft, ist unklar."
+                self.akt["indigo"] = {"gemeldet": True, "text": text}
+                ereignisse.BUCH.schreibe("stoerung", kennung="indigo", text=text)
+                self.melde("indigo", text)
             self.aus.wait(5)
 
     def _werte_weg(self):
         if self.akt.pop("indigo", None) is not None:
+            ereignisse.BUCH.schreibe("entwarnung", kennung="indigo")
             self._entwarne("indigo")
 
 

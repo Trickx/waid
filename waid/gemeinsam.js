@@ -16,7 +16,7 @@ function verbinde(){
   ws=PROBE?new Probe():new WebSocket("ws://"+HOST);
   ws.onopen=()=>{offen=true;geladen=Date.now();ws.send(JSON.stringify({getProperties:{version:512,client:"Waid"}}));plane()};
   ws.onclose=()=>{offen=false;for(const k in G)delete G[k];plane();setTimeout(verbinde,2000)};
-  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}empfange(m)};
+  ws.onmessage=e=>{KONTAKT.indigo=Date.now();let m;try{m=JSON.parse(e.data)}catch(x){return}empfange(m)};
 }
 function melde(t){if(t&&typeof meldung==="function")meldung(String(t));if(!t||log[0]&&log[0].t===t)return;log.unshift({z:Date.now(),t:String(t)});log.length=Math.min(log.length,12)}
 function empfange(m){
@@ -70,6 +70,16 @@ const zahlSetzen=(g,p,i)=>schreibe("Number",g,p,i), schalte=(g,p,i)=>schreibe("S
 
 function zeigeFehler(e){fehler=e.message||String(e);plane()}
 
+/* ---------- Antwortet Waid noch? ---------- */
+/* Fällt das WLAN aus oder am Teleskop der Strom, merkt der Browser am WebSocket lange nichts und die alten Werte blieben stehen. Der Stand wird
+   aber alle 5 s geholt: Bleibt die Antwort aus, ist die Verbindung weg. wach verhindert falschen Alarm, wenn das iPad gerade aufwacht. */
+const STILL=15e3;
+const KONTAKT={waid:Date.now(),indigo:Date.now(),takt:Date.now(),wach:0,weg:0,
+  pruefe(jetzt=Date.now()){if(jetzt-this.takt>5e3)this.wach=jetzt;this.takt=jetzt;if(!this.weg&&jetzt-Math.max(this.waid,this.wach)>STILL)this.weg=this.waid},
+  /* Waid hat geantwortet. Gibt zurück, ob auch INDIGO neu verbunden werden muss: Nach einer Lücke kann der alte WebSocket tot sein, ohne es zu melden. */
+  da(jetzt=Date.now()){const tot=jetzt-this.waid>STILL&&jetzt-this.indigo>STILL;this.waid=jetzt;this.weg=0;return tot},
+  text(jetzt=Date.now()){return this.weg?[`Keine Verbindung zu Waid seit ${uhr(this.weg)}. `+(!offen?"":jetzt-this.indigo>STILL?"Die angezeigten Werte sind veraltet. ":"INDIGO antwortet noch. ")+"Ich versuche es weiter."]:[]}};
+function verbindeNeu(){if(!offen)return;ws.onopen=ws.onmessage=ws.onclose=null;try{ws.close()}catch(e){}offen=false;for(const k in G)delete G[k];plane();verbinde()}
 /* ---------- Stand der Session ---------- */
 let speichert=0;
 async function speichere(teil){
@@ -86,7 +96,9 @@ function pruefeVersion(v){
   if(v===version||schmutzig||Date.now()<versionFrage||document.querySelector("dialog[open]")||MONT.arbeitet()||fahrt||paFaehrt||paMisst()||PA.schleife||NULLEN.aktiv())return;
   versionFrage=Date.now()+6e5;
   frage("Neue Version von Waid","Waid wurde aktualisiert. Diese Seite arbeitet noch mit der alten Version.","Neu laden",()=>location.reload())}
-async function hole(){if(PROBE){standDa=true;return}try{const r=await fetch("/session/stand");if(r.status===401){location.href="/anmelden";return}pruefeVersion(r.headers.get("X-Waid"));if(r.ok){const neu=await r.json();if(speichert)return;S=neu;if(!standDa){standDa=true;bereit()}plane()}}catch(e){}}
+/* nurKontakt: Solange im Plan etwas eingetippt und nicht gespeichert ist, wird nur nachgesehen, ob Waid antwortet. */
+async function hole(nurKontakt=false){if(PROBE){standDa=true;return}const ab=new AbortController(),t=setTimeout(()=>ab.abort(),1e4);
+  try{const r=await fetch("/session/stand",{signal:ab.signal});if(KONTAKT.da())verbindeNeu();if(nurKontakt)return;if(r.status===401){location.href="/anmelden";return}pruefeVersion(r.headers.get("X-Waid"));if(r.ok){const neu=await r.json();if(speichert)return;S=neu;if(!standDa){standDa=true;bereit()}plane()}}catch(e){}finally{clearTimeout(t)}}
 const frisch=t=>t&&Date.now()-t<12*36e5, uhr=t=>new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
 const P=()=>S.plan||{};
 
@@ -187,7 +199,7 @@ $("#ja").onclick=()=>{$("#frage").close();const f=nachFrage;nachFrage=null;if(f)
 const E=(()=>{try{return JSON.parse(localStorage.getItem("pa"))||{}}catch(e){return{}}})(),nacht=()=>nachtsicht(E.nacht);
 nacht();$("#nacht").onclick=()=>{E.nacht=!E.nacht;try{localStorage.setItem("pa",JSON.stringify(E))}catch(e){}nacht()};
 $("#probe").hidden=!PROBE;
-setInterval(plane,1000);setInterval(()=>{if(!schmutzig)hole()},5000);
+setInterval(()=>{if(!PROBE)KONTAKT.pruefe();plane()},1000);setInterval(()=>hole(schmutzig),5000);
 function starteSeite(los){if(PROBE){const s=document.createElement("script");s.src="/probe.js";s.onload=los;document.head.append(s)}else los()}
 
 /* ---------- Abbrechen erst nach 5 s Halten, damit kein Versehen eine Aufnahme beendet ---------- */

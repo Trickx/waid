@@ -30,8 +30,9 @@ function geaendert(g,p,vor,neu){
 /* ---------- Konfiguration laden und ihre Werte in den Plan übernehmen ---------- */
 const KF={laedt:null,temp:undefined,um:0};
 const gleicherName=(a,b)=>String(a||"").replace(/_/g," ")===String(b||"").replace(/_/g," ");
+const konfigSperre=()=>nimmtAuf()?"Während der Aufnahme lässt sich keine Konfiguration laden.":busy(KAM)?"Die Kamera arbeitet noch.":busy(GUI)?"Das Guiding läuft noch. Erst stoppen, dann die Konfiguration laden.":MONT.faehrt()?"Die Montierung fährt noch.":"";
 const ladeKonfig=name=>frage("Konfiguration „"+name+"“ laden?","INDIGO wählt dabei Geräte und Einstellungen neu und kühlt die Kamera, wenn das dafür eingerichtet ist. Laufende Vorgänge vorher beenden.","Laden",async()=>{
-  KF.laedt={name,um:Date.now()};KF.temp=undefined;
+  if(konfigSperre())throw Error(konfigSperre());KF.laedt={name,um:Date.now()};KF.temp=undefined;
   try{await schalte(KON,"AGENT_CONFIG_LOAD",name)}catch(x){KF.laedt=null;throw x}});
 function konfigGeaendert(g,p,neu){
   if(g===KON&&p==="AGENT_CONFIG_LOAD"&&neu.state==="Busy")KF.temp=undefined; // auch wenn A1 lädt
@@ -391,11 +392,15 @@ function trageEin(z){
   for(const n of["dither","filter","weg"])if(z[n]!=null&&!f[n].disabled&&[...f[n].options].some(o=>o.value===String(z[n])))f[n].value=z[n];
   f.fokusgrad.disabled=!NSEQ.mitFokus(f.weg.value);f.oninput();if(!name){$("#formfehler").textContent="Im Export steht kein Zielname. Bitte noch eintragen.";f.elements.name.focus()}}
 $("#planimport").onclick=()=>ZIEL.oeffne();$("#planliste").onclick=()=>ZLISTE.oeffne();
-/* Die Konfiguration von INDIGO steht unter „Geräte“, gespeichert wird sie mit dem Plan. */
+/* Die Konfiguration von INDIGO steht unter „Geräte“, gespeichert wird sie mit dem Plan. Auswählen allein ändert in INDIGO nichts, das macht erst der Knopf. */
 function zeigeKonfig(){
-  const el=$("#konfig"),da=eig(KON,"AGENT_CONFIG_LOAD");$("#konfigwahl").hidden=!da;if(!da)return;const k=P().konfig||"",l=Object.keys(da.items);
-  setze(el,[["","keine"],...(k&&!l.includes(k)?[k,...l]:l).map(n=>[n,n])].map(([v,n])=>`<option value="${sicher(v)}">${sicher(n)}</option>`).join(""));el.disabled=nimmtAuf();if(document.activeElement!==el)el.value=k}
-$("#konfig").onchange=e=>{const k=e.target.value;e.target.blur();tu(async()=>{await speichere({plan:{...P(),konfig:k}});if(k&&!gleicherName(wert(KON,"AGENT_CONFIG_LAST_CONFIG","NAME"),k))ladeKonfig(k)})};
+  const el=$("#konfig"),b=$("#konfigladen"),da=eig(KON,"AGENT_CONFIG_LOAD"),letzte=eig(KON,"AGENT_CONFIG_LAST_CONFIG")||{items:{}};$("#konfigwahl").hidden=b.hidden=!da;if(!da)return;const k=P().konfig||"",l=Object.keys(da.items);
+  setze(el,[["","keins"],...(k&&!l.includes(k)?[k,...l]:l).map(n=>[n,n])].map(([v,n])=>`<option value="${sicher(v)}">${sicher(n)}</option>`).join(""));el.disabled=nimmtAuf();if(document.activeElement!==el)el.value=k;
+  const laedt=da.state==="Busy"||letzte.state==="Busy",drin=!!k&&gleicherName(letzte.items.NAME,k),s=konfigSperre();
+  b.textContent=laedt?"Lädt …":drin?"Neu laden":"Laden";b.classList.toggle("haupt",!!k&&!laedt&&!(drin&&letzte.state!=="Alert"));b.disabled=!k||laedt||!!s||!l.includes(k);
+  b.title=laedt?"":!k?"Erst eine Konfiguration wählen":!l.includes(k)?"INDIGO kennt diese Konfiguration nicht":s||(drin?letzte.state==="Alert"?"Zuletzt nicht vollständig geladen":"Ist geladen":"Noch nicht geladen")}
+$("#konfigladen").onclick=()=>tu(()=>ladeKonfig(P().konfig));
+$("#konfig").onchange=e=>{const k=e.target.value;e.target.blur();tu(()=>speichere({plan:{...P(),konfig:k}}))};
 $("#plan").onsubmit=e=>{e.preventDefault();const f=e.target,z=(n,von,bis,leer)=>{const t=f[n].value.trim().replace(",",".").replace("−","-");if(!t&&leer)return null;const v=Number(t);if(t===""||!isFinite(v)||v<von||v>bis)throw Error("Bitte prüfen: "+f[n].parentNode.firstChild.textContent);return v};
   try{
     const ra=lies(f.ra.value,24),dec=lies(f.dec.value,90);if(isNaN(ra)||ra<0)throw Error("Bitte prüfen: RA, zum Beispiel 0 42 44");if(isNaN(dec))throw Error("Bitte prüfen: Dec, zum Beispiel 41 16 08");
@@ -423,7 +428,7 @@ function passeEin(){
 function zeige(){
   try{sessionStorage.setItem("waid-schritt",schritt)}catch(e){}
   const da=offen&&Date.now()-geladen>1200,st=SCHRITTE.map((s,i)=>status(i));
-  const s=SCHRITTE[schritt],warn=alarme(),al=[...(offen?[]:["Keine Verbindung zu INDIGO ("+HOST+"). Ich versuche es weiter."]),...warn,...(fehler?[fehler]:[])];
+  const s=SCHRITTE[schritt],warn=alarme(),al=[...KONTAKT.text(),...(offen?[]:["Keine Verbindung zu INDIGO ("+HOST+"). Ich versuche es weiter."]),...warn,...(fehler?[fehler]:[])];
   $("#alarm").hidden=!al.length;setze($("#alarm"),al.map(sicher).join("<br>"));
   $("#titel").textContent=(schritt+1)+". "+s.n;$("#text").textContent=s.t;$("#text").hidden=!s.t;
   $("#plan").hidden=schritt!==0||KALPLAN.an();KALPLAN.zeige();$("#planimport").hidden=$("#planliste").hidden=schritt!==0||KALPLAN.an();formular();zeigeKonfig();zeigeAblauf();

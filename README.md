@@ -14,8 +14,11 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 - **Polar Alignment:** zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube wohin zu drehen ist
 - **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
 - **Überwachung:** misst Schärfe und Sternzahl jedes Bildes und meldet Störungen auf Wunsch über Pushover
+- **Home Assistant:** meldet auf Wunsch den Zustand der Anlage über MQTT. Die Geräte legen sich dort von selbst an, und ein Ausfall des Rechners fällt sofort auf
 - **Flip-Test:** probt den Meridian-Flip bei Tag
+- **Nachtbericht:** fasst jede Nacht auf einer Seite zusammen: Belichtung je Ziel, Schärfe, Guiding, Störungen und auffällige Bilder. Er liegt als HTML-Datei bei den Protokollen und meldet sich auf Wunsch über Pushover
 - **Speicherziel:** SD-Karte, USB-Stick oder intern, mit sicherem Auswerfen
+- **Ereignisprotokoll:** hält je Nacht fest, was wann geschah: Aufnahmen, jedes Bild mit Schärfe und Guiding-Fehler, Autofokus, Flip und Störungen. Es liegt als JSON Lines bei den anderen Protokollen auf dem Speicherziel
 - **Ort und Zeit:** vergleicht die Uhren, stellt sie ohne Internet auf Wunsch und wechselt zwischen gespeicherten Orten
 - **Passwortschutz:** lässt sich einschalten, gilt nur für Waid und nicht für INDIGO selbst. Vergessen? `sudo rm /var/lib/waid/zugang.json`
 
@@ -38,7 +41,7 @@ Die Schraubenrichtungen beim Polar Alignment gelten für die Skywatcher EQ6-R Pr
 
 ## Installation
 
-Voraussetzung sind Linux mit systemd, Python 3 und ein laufender INDIGO-Server auf demselben Rechner. Weitere Pakete sind nicht nötig.
+Voraussetzung sind Linux mit systemd, Python ab 3.11 (getestet mit 3.14) und ein laufender INDIGO-Server auf demselben Rechner. Weitere Pakete sind nicht nötig.
 
 ```bash
 git clone https://github.com/Trickx/waid.git

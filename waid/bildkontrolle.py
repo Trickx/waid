@@ -7,6 +7,7 @@ Gerechnet wird in einem eigenen Prozess mit kleinster Priorität, immer nur ein 
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -21,7 +22,8 @@ KAMERA = "Imager Agent"
 START, BILD = (KAMERA, "AGENT_START_PROCESS"), (KAMERA, "CCD_IMAGE")
 FILTER, SEQUENZ = (KAMERA, "AGENT_WHEEL_FILTER"), ("Scripting Agent", "SEQUENCE_STATE")
 ORT = "Mount Agent", "MOUNT_EQUATORIAL_COORDINATES"
-FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN"), ORT
+DATEI, RAD = (KAMERA, "CCD_IMAGE_FILE"), (KAMERA, "WHEEL_SLOT_NAME")
+FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN"), ORT, DATEI, RAD
 FLIPBILD = .11      # Sekunden: Dieses Bild löst in der Nachtsequenz nur den Flip aus, siehe nachtsequenz.js
 NACHT = 14 * 3600   # so weit reicht der Verlauf zurück
 HOECHSTENS = 2000   # Bilder im Verlauf
@@ -125,6 +127,8 @@ class Kontrolle:
         self.schloss, self.neu, self.aus = threading.Lock(), threading.Event(), threading.Event()
         self.auftrag, self.rechnet, self.vorher, self.serie = None, False, None, 0.0
         self.bei_light = None  # bekommt Pfad, Belichtung und Ort der Montierung jedes fertigen Lights
+        self.datei = None  # Name der zuletzt gespeicherten Datei und wann
+        self.umstand, self.bei_bild = None, None  # fragt beim fertigen Bild den Stand der Anlage ab, und bekommt ihn mit den Messwerten zurück
         self.erstes, self.anderes = None, None  # Sterne des ersten Bildes, und eines, das nicht dazu passt
         try:
             with open(self._datei(), encoding="utf-8") as f:
@@ -165,6 +169,9 @@ class Kontrolle:
         if w.get(START, {}).get("state") == "Busy" and i(START[1], "EXPOSURE") is True:
             self.serie = jetzt
         self._verfolge(w, jetzt)
+        if f == DATEI and w.get(DATEI, {}).get("state") == "Ok":
+            name = os.path.basename(str(i("CCD_IMAGE_FILE", "FILE") or ""))
+            self.datei = (name, jetzt) if name not in ("", "None") else None
         if f != BILD:
             return
         zustand, vorher = w.get(BILD, {}).get("state"), self.vorher
@@ -178,16 +185,31 @@ class Kontrolle:
         if not helligkeit.PFAD.fullmatch(pfad):
             return
         filter_ = next((k for k, v in w.get(FILTER, {}).get("items", {}).items() if v is True), "")
+        stand = self.umstand() if self.umstand else None
+        if stand is not None:
+            # INDIGO speichert zuerst und schickt dann das Bild. Ein älterer Name gehört nicht dazu.
+            nr = re.search(r"\d+$", filter_)
+            stand.update(datei=self.datei[0] if self.datei and jetzt - self.datei[1] < 5 else None, filtername=nr and w.get(RAD, {}).get("items", {}).get("SLOT_NAME_" + nr[0]))
+        self.datei = None
         with self.schloss:
+            verdraengt = self.auftrag
             self.auftrag = pfad, {"t": int(time.time() * 1000), "lauf": self.lauf, "zeit": _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), "filter": filter_,
-                                  "gain": _zahl(i("CCD_GAIN", "GAIN")), "masstab": (_zahl(i("CCD_LENS_FOV", "PIXEL_SCALE_WIDTH")) or 0) * 3600 or None}
+                                  "gain": _zahl(i("CCD_GAIN", "GAIN")), "masstab": (_zahl(i("CCD_LENS_FOV", "PIXEL_SCALE_WIDTH")) or 0) * 3600 or None, "umstand": stand}
         self.neu.set()
+        if verdraengt:  # wird nicht mehr vermessen, war aber da
+            self._buche(verdraengt[1], "nicht gemessen, das nächste Bild kam zu schnell")
         if self.bei_light:
             try:
                 ort = w.get(ORT, {}).get("items", {})
                 self.bei_light(pfad, _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), (_zahl(ort.get("RA")), _zahl(ort.get("DEC"))))
             except (OSError, ValueError, telescopius.Fehler) as e:  # das Messen geht trotzdem weiter
                 sys.stderr.write(f"Zielliste: {e}\n")
+
+    def _buche(self, d, fehler=None):
+        """Gibt ein Bild für das Ereignisbuch weiter, ohne dass der Stand der Anlage in den Verlauf gerät."""
+        stand = d.pop("umstand", None) or {}
+        if self.bei_bild:
+            self.bei_bild({**stand, **d, "fehler": fehler})
 
     def _drift(self, d):
         """Ersetzt die Orte der Sterne durch den Versatz zum ersten Bild und dessen Zeit."""
@@ -224,6 +246,7 @@ class Kontrolle:
                 raise ValueError(e.stderr.decode("utf-8", "replace").strip()[-300:])
             d.update(json.loads(e.stdout), dauer=round(time.monotonic() - beginn, 1))
             self._drift(d)
+            self._buche(d)
             with self.schloss:
                 self.bilder = [b for b in self.bilder if d["t"] - b["t"] < NACHT * 1000][1 - HOECHSTENS:] + [d]
                 text = json.dumps(self.bilder)
@@ -233,6 +256,8 @@ class Kontrolle:
             os.replace(self._datei() + ".neu", self._datei())
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             sys.stderr.write(f"Bildkontrolle: {e}\n")
+            if "umstand" in d:  # sonst ist es schon gebucht
+                self._buche(d, "ließ sich nicht messen")
         finally:
             with self.schloss:
                 self.rechnet = False

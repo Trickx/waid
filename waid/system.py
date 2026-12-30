@@ -160,7 +160,8 @@ def stelle_uhr(jetzt):
         _uhr("SetNTP", lambda: ("bb", "true", "false"))  # sonst käme der Abgleich auch zu Hause nicht wieder
 
 
-def tu(was):
+def tu(was, vorher=None):
+    """vorher läuft, wenn feststeht, dass der Rechner gleich ausgeht oder neu startet."""
     if not isinstance(was, str) or was != "waid" and was not in RUFE:
         raise ValueError("was")
     if not ist_dienst():
@@ -172,4 +173,6 @@ def tu(was):
     elif not darf(was):
         raise telescopius.Fehler("Waid hat das Recht dazu nicht. Bitte Waid neu installieren.")
     else:
+        if vorher:
+            vorher()
         _logind(RUFE[was][1], "b", "false")

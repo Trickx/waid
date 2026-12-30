@@ -22,7 +22,9 @@ MOUNTS, FSTAB, PROC, BLOECKE = "/proc/self/mountinfo", "/etc/fstab", "/proc", "/
 NAMEN = {"sd": "SD-Karte", "usb": "USB-Stick"}
 TATEN = ("anwenden", "logs", "sd", "usb", "intern", "auswerfen", "protokolle-an", "protokolle-aus")
 FORMATE = ("exfat", "vfat")
-LOGS = ("guiding", "indigo", "waid", "system")
+LOGS = ("guiding", "indigo", "waid", "system", "ereignisse", "nachtberichte")
+BUCH, BUCHNAME, GRENZE = "/var/lib/waid/ereignisse", re.compile(r"ereignisse_\d{4}-\d\d-\d\d\.jsonl"), 20_000_000
+BERICHTE, BERICHTNAME = "/var/lib/waid/berichte", re.compile(r"nacht_\d{4}-\d\d-\d\d\.html")
 
 
 class Stopp(Exception):
@@ -53,8 +55,8 @@ def schreib_json(pfad, d):
 
 
 def ohne_verweis(pfad):
-    """Öffnet als root nur die Datei selbst. Ein Verweis im Ordner von INDIGO könnte sonst auf Geheimes zeigen."""
-    return open(os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW), "rb")
+    """Öffnet als root nur die Datei selbst. Ein Verweis im Ordner von INDIGO oder Waid könnte sonst auf Geheimes zeigen."""
+    return open(os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
 
 
 class Speicher:
@@ -264,12 +266,12 @@ class Speicher:
                  'umount -l "$1" && shift && exec setpriv --reuid "$1" --regid "$2" --clear-groups mkdir -p "$3/guiding"',
                  "sh", self.ordner, str(self.uid), str(self.gid), self.ordner + "/logs")
 
-    def haenge_an(self, art, daten):
+    def haenge_an(self, art, daten, name=None):
         if not daten:
             return
         nacht = (datetime.datetime.now() - datetime.timedelta(hours=12)).strftime("%Y-%m-%d")
         with self.als_indigo():
-            with open(f"{self.ordner}/logs/{art}/{art}_{nacht}.log", "ab") as f:
+            with open(f"{self.ordner}/logs/{art}/{name or f'{art}_{nacht}.log'}", "ab") as f:
                 f.write(daten)
                 f.flush()
                 os.fsync(f.fileno())
@@ -291,6 +293,45 @@ class Speicher:
             neu = f.read()
         self.haenge_an("indigo", rest + neu)
         schreib_json(MERKE + "/indigo.json", {"ab": ab + len(neu)})
+
+    def ereignisse(self):
+        """Der neue Teil des Ereignisbuchs von Waid, siehe ereignisse.py. Jede Nacht hat schon ihre eigene Datei."""
+        try:
+            namen = sorted(n for n in os.listdir(BUCH) if BUCHNAME.fullmatch(n))
+        except OSError:
+            return  # noch nichts geschrieben
+        stand = lies_json(MERKE + "/ereignisse.json")
+        stand = {n: int(stand.get(n, 0)) for n in namen}
+        for n in namen:
+            with ohne_verweis(f"{BUCH}/{n}") as f:
+                f.seek(stand[n])
+                neu = f.read(GRENZE)
+            if neu:
+                self.haenge_an("ereignisse", neu, n)
+                stand[n] += len(neu)
+                schreib_json(MERKE + "/ereignisse.json", stand)
+
+    def nachtberichte(self):
+        """Die Seiten aus nachtbericht.py. Sie werden neu geschrieben statt ergänzt, darum kommt jede geänderte ganz."""
+        try:
+            namen = sorted(n for n in os.listdir(BERICHTE) if BERICHTNAME.fullmatch(n))
+        except OSError:
+            return
+        war, stand = lies_json(MERKE + "/berichte.json"), {}
+        for n in namen:
+            with ohne_verweis(f"{BERICHTE}/{n}") as f:
+                stand[n] = str(os.fstat(f.fileno()).st_mtime_ns)
+                daten = f.read(GRENZE) if stand[n] != war.get(n) else b""
+            if daten:
+                ziel = f"{self.ordner}/logs/nachtberichte/{n}"
+                with self.als_indigo():
+                    with open(ziel + ".neu", "wb") as f:
+                        f.write(daten)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(ziel + ".neu", ziel)
+        if stand != war:
+            schreib_json(MERKE + "/berichte.json", stand)
 
     def journal(self, art, *wahl):
         marke = f"{MERKE}/{art}.marke"
@@ -322,6 +363,8 @@ class Speicher:
                 self.journal("indigo", "-u", "indigo-server.service")
             self.journal("waid", "-u", "waid.service", "-u", "waid-speicher@*")
             self.journal("system", "-p", "warning")
+            self.ereignisse()
+            self.nachtberichte()
         except OSError as e:
             self.fehler = f"Die Protokolle ließen sich nicht speichern ({e.strerror or e})."
 

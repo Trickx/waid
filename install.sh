@@ -9,13 +9,18 @@ if [ "$1" = "--remove" ]; then
   systemctl disable --now waid-speicher.timer waid-speicher@anwenden.service 2>/dev/null || true
   rm -f /etc/systemd/system/waid-speicher@.service /etc/systemd/system/waid-speicher.timer /etc/udev/rules.d/99-waid-speicher.rules
   udevadm control --reload 2>/dev/null || true
-  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/zielliste.py" "$ziel/zugang.py" "$ziel/panorama.py" "$ziel/kalibrierung.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt "$ziel"/profile/*.json
+  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/zielliste.py" "$ziel/zugang.py" "$ziel/panorama.py" "$ziel/kalibrierung.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/hausmelder.py" "$ziel/ereignisse.py" "$ziel/nachtbericht.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt "$ziel"/profile/*.json
   rmdir "$ziel/profile" 2>/dev/null || true
   rmdir "$ziel" 2>/dev/null || true
   if grep -q '^waid:' /etc/passwd; then userdel waid || true; fi
   systemctl daemon-reload
   echo "Entfernt. Sicherungen der Sequenzen bleiben in /var/lib/waid."
   exit 0
+fi
+# Vor der ersten Änderung: Ist Python zu alt, bleibt ein schon installiertes Waid, wie es ist. Derselbe Pfad wie in waid.service.
+if ! /usr/bin/python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+  echo "Waid braucht Python ab 3.11, gefunden: $(/usr/bin/python3 -V 2>&1 || true). Es wurde nichts geändert."
+  exit 1
 fi
 # Ein fester Systembenutzer: Den flüchtigen von DynamicUser lässt der Systembus nicht herein, dann gehen weder Herunterfahren noch Speicherziel.
 # Gibt es ihn, nimmt systemd ihn; die Abschottung durch DynamicUser bleibt. Der flüchtige gleichen Namens muss vorher weg sein.

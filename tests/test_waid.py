@@ -439,7 +439,7 @@ class T(unittest.TestCase):
         for n in ("temp", "gain", "offset"): self.assertNotIn(f'name="{n}"', plan)  # stehen bei der Kamera unter „Geräte“
         self.assertIn("kein Rad", ruf("/session.js")[1]); self.assertIn("belichtbar", ruf("/ablauf.js")[1]); self.assertNotIn("Nacht übrig", ruf("/ablauf.js")[1]); self.assertIn('id="planablauf"', plan)
         for x in ("function nachtText", "function zeigerFeld", "function azimut", "function ortText", "${ortText()}"): self.assertIn(x, ruf("/ablauf.js")[1])
-        self.assertNotIn("konfig", plan); self.assertIn('id="konfig"', t[t.index('<div id="geraete"'):]); self.assertIn('id="planimport"', t)
+        self.assertNotIn("konfig", plan); self.assertIn('id="konfig"', t[t.index('<div id="geraete"'):]); self.assertIn('id="konfigladen"', t[t.index('<div id="geraete"'):]); self.assertIn('id="planimport"', t)
         for pfad, art in (("/ziel.js", "function leseExport"), ("/session.js", "function trageEin"), ("/session.js", "function paar"), ("/gemeinsam.js", "function standort"), ("/ablauf.js", "himmel("), ("/kuehlung.js", "leistung"), ("/session.js", "const KALPLAN")): self.assertIn(art, ruf(pfad)[1], art)
         t = ruf("/nachtsequenz.js")[1]; p = t[t.index("function pruefe(c,p)"):t.index("function pruefeGeraete")]
         self.assertIn("planGrund(p)", p); self.assertNotIn("=grund(p)", p); self.assertNotIn("eine andere Fassung", t)  # fehlende Geräte meldet erst der nächste Schritt
@@ -529,8 +529,8 @@ class T(unittest.TestCase):
         import types, gzip, speicher_helfer as H
         d = os.path.realpath(tempfile.mkdtemp()); heim = d + "/heim"; bild = heim + "/indigo_image_cache"; os.makedirs(bild)
         p = lambda n: f"{d}/{n}"
-        alt = {n: getattr(H, n) for n in ("LAGE", "MERKE", "UNITS", "MOUNTS", "FSTAB", "PROC", "BLOECKE", "rufe", "pwd")}
-        for n in ("LAGE", "MERKE", "UNITS", "MOUNTS", "FSTAB", "PROC", "BLOECKE"): setattr(H, n, p(n))
+        alt = {n: getattr(H, n) for n in ("LAGE", "MERKE", "UNITS", "MOUNTS", "FSTAB", "PROC", "BLOECKE", "BUCH", "BERICHTE", "rufe", "pwd")}
+        for n in ("LAGE", "MERKE", "UNITS", "MOUNTS", "FSTAB", "PROC", "BLOECKE", "BUCH", "BERICHTE"): setattr(H, n, p(n))
         os.makedirs(p("PROC")); os.makedirs(p("BLOECKE")); os.makedirs(p("dev"))
         H.pwd = types.SimpleNamespace(getpwnam=lambda n: types.SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid(), pw_dir=heim))
         def teil(n, typ, uuid, **k): open(p("dev/" + n), "w").close(); return {"name": n, "path": p("dev/" + n), "type": "part", "fstype": typ, "uuid": uuid, "label": n.upper(), "size": 64 * 10**9, "mountpoints": [], "ro": False, **k}
@@ -569,6 +569,15 @@ class T(unittest.TestCase):
             with gzip.open(heim + "/indigo.log.1.gz", "wt") as f: f.write("eins\nzwei\ndrei\n")
             schreibe(heim + "/indigo.log", "vier\n"); tu("logs"); self.assertEqual(inhalt("indigo"), "eins\nzwei\ndrei\nvier\n")
             os.remove(heim + "/indigo.log"); os.symlink(p("geheim"), heim + "/indigo.log"); schreibe(p("geheim"), "x" * 99); self.assertIn("Protokolle", tu("logs")["fehler"]); self.assertNotIn("x", inhalt("indigo")); os.remove(heim + "/indigo.log")
+            # Ereignisbuch von Waid: je Nacht eine Datei, nur das Neue, und kein Verweis
+            os.makedirs(H.BUCH); n1, n2 = "ereignisse_2026-03-05.jsonl", "ereignisse_2026-03-06.jsonl"; schreibe(f"{H.BUCH}/{n1}", "a\n"); schreibe(f"{H.BUCH}/geheim.txt", "x\n"); self.assertIsNone(tu("logs")["fehler"])
+            schreibe(f"{H.BUCH}/{n1}", "b\n", "a"); schreibe(f"{H.BUCH}/{n2}", "c\n"); tu("logs"); tu("logs"); self.assertEqual(sorted(map(os.path.basename, nacht("ereignisse"))), [n1, n2])
+            for n, t in ((n1, "a\nb\n"), (n2, "c\n")):
+                with open(f"{bild}/logs/ereignisse/{n}") as f: self.assertEqual(f.read(), t)
+            os.remove(f"{H.BUCH}/{n1}"); os.symlink(p("geheim"), f"{H.BUCH}/ereignisse_2026-03-07.jsonl"); self.assertIn("Protokolle", tu("logs")["fehler"]); self.assertNotIn("x", inhalt("ereignisse")); os.remove(f"{H.BUCH}/ereignisse_2026-03-07.jsonl"); self.assertIsNone(tu("logs")["fehler"])
+            # Nachtberichte: jede geänderte Seite ganz, nur echte Namen
+            os.makedirs(H.BERICHTE); n = "nacht_2026-03-05.html"; schreibe(f"{H.BERICHTE}/{n}", "lang lang"); schreibe(f"{H.BERICHTE}/gemeldet.json", "{}"); self.assertIsNone(tu("logs")["fehler"]); self.assertEqual(inhalt("nachtberichte"), "lang lang")
+            schreibe(f"{H.BERICHTE}/{n}", "kurz"); os.utime(f"{H.BERICHTE}/{n}", (1, 1)); tu("logs"); self.assertEqual(inhalt("nachtberichte"), "kurz"); os.remove(nacht("nachtberichte")[0]); tu("logs"); self.assertEqual(nacht("nachtberichte"), [])
             # Auswerfen: erst gesperrt mit Hinweis, dann frei, und es hängt sich nicht von selbst wieder ein
             sleep = H.time.sleep; H.time.sleep = lambda _: None
             try:
@@ -926,6 +935,172 @@ class T(unittest.TestCase):
             einst({"an": False}); m.melde("stern", "x"); self.assertEqual(titel(), []); self.assertIn('id="mitfenster"', ruf("/session")[1]); [self.assertIn(x, ruf(p)[1]) for p, x in (("/session", 'id="montfenster"'), ("/montierung.js", "parkIndigo"), ("/montierung.js", "MOUNT_PARK_SET"), ("/menue.js", 'data-mont="HIER"'), ("/menue.js", 'data-mont="HOMEPARK"'), ("/menue.js", 'data-mont="PARK"'), ("/menue.js", "/?parken"), ("/menue.js", "/?neu"))]; self.assertEqual(ruf_json("/session/stand", {"home": "west", "parkpos": {"HA": 6, "DEC": 90}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"home": None, "parkpos": None})[0], 200); self.assertIn("Benutzerschlüssel", ruf("/mitteilungen.js")[1])
         finally: M.ADRESSE, M.MITTEILUNGEN, M.time, M.speicher.stand, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
 
+    def test_nachtbericht(self):
+        """Zahlen, Seite und Mitteilungstext einer erfundenen Nacht, dazu kaputte Zeilen, Stromausfall und fremder Text."""
+        import beispielnacht as X, nachtbericht as N
+        d = tempfile.mkdtemp(); pfad = X.schreibe(d); l = N.lies(pfad); w = N.werte_aus(l)
+        self.assertEqual([(x["objekt"], x["anzahl"], x["sekunden"]) for x in w["ziele"]], [("M 81", 60, 7200), ("M 101", 55, 6600)]); self.assertEqual(w["sekunden"], 13800)
+        self.assertEqual([x["datei"] for x in w["auffaellig"]], ["M81_021.fits", "M81_022.fits", "M101_041.fits"]); self.assertIn("unscharf, wenige Sterne", w["auffaellig"][0]["auffaellig"])
+        self.assertEqual((len(w["fokus"]), len(w["flips"]), len(w["guiding"]), w["laeuft"], w["laeufe"][0]["ergebnis"], w["laeufe"][0]["umfang"]), (3, 1, 2, False, "abgebrochen", "115 Lights")); self.assertEqual(w["stoerungen"][0]["bis"] - w["stoerungen"][0]["t"], 420)
+        t = N.kurz(w); self.assertTrue(t.startswith("M 81: 60 Lights, 2 h 00 min. M 101: 55 Lights, 1 h 50 min. Schärfe 3,"), t); self.assertIn("1 Störung.", t); self.assertIn("führt noch nach", t)
+        s = N.seite("2026-03-14", l); self.assertIn("Nacht vom 14. auf den 15. März 2026", s); self.assertIn("nicht geparkt und führt nach", s); self.assertIn("von Hand beendet", s); self.assertNotIn("http", s); self.assertNotIn("nan", s)
+        park = {"art": "montierung", "zustand": "geparkt", "t": l[-1]["t"] + 60}; self.assertNotIn("Achtung", N.kurz(N.werte_aus(l + [park])) + N.seite("2026-03-14", l + [park]))
+        self.assertEqual([N.titel(x) for x in ("2026-04-30", "2026-12-31")], ["Nacht vom 30. April auf den 1. Mai 2026", "Nacht vom 31. Dezember 2026 auf den 1. Januar 2027"])
+        # Angerissene Zeile, und ein Name, der wie HTML aussieht
+        boese = "</script><img src=x onerror=1>"; bild = lambda t, **k: {"art": "bild", "t": t, "objekt": boese, "belichtung": 60, **k}
+        with open(pfad, "a") as f: f.write('[1]\n{"zeit": 5, "art": "bild"}\n{"zeit": "2026-03-1')
+        self.assertEqual(len(N.lies(pfad)), len(l)); s = N.seite("2026-03-14", [bild(1000, hfd_px=3), bild(1100, fehler=boese), bild(1200, hfd_px=3)]); self.assertNotIn("<img", s); self.assertIn(" px", s); self.assertEqual(s.count("</script>"), 2)
+        for n in (0, 1): N.seite("2026-03-14", [bild(1000)] * n)
+        # Strom weg: dieselbe Aufnahme zählt weiter, eine andere fängt neu an
+        a = lambda t, o: {"art": "aufnahme_start", "t": t, "was": "Serie", "objekt": o, "anzahl": 500}
+        w = N.werte_aus([a(0, "A"), bild(100), a(500, "A"), bild(600), a(900, "B"), {"art": "aufnahme_ende", "t": 1000, "ergebnis": "fertig", "bilder": 1}])
+        self.assertEqual([(x["objekt"], x["von"], x["bis"], x["ergebnis"]) for x in w["laeufe"]], [("A", 0, 600, "unbekannt"), ("B", 900, 1000, "fertig")]); self.assertTrue(N.werte_aus([a(0, "A"), bild(100)])["laeuft"])
+        for x in ((0, 0), (2.4, 2.41), (0, 1700), (-3, 5), (.5, .5)): r = N._stufen(*x); self.assertTrue(2 <= len(r) <= 6 and r[0] <= x[0] and r[-1] >= x[1] - 1e-6, (x, r))
+
+    def test_nachtbericht_ausloeser(self):
+        """Wann die Seite entsteht und wann Bescheid kommt: geparkt, ohne Parken, nach Neustart, beim Ausschalten."""
+        import types, ereignisse as E, nachtbericht as N, mitteilungen as M
+        alt = z.SICHERUNG, E.BUCH, M.speicher.stand, M.MITTEILUNGEN, N.time, M.speicher.kopiere; z.SICHERUNG = tempfile.mkdtemp(); b = E.BUCH = E.Buch(); M.speicher.stand = lambda *a, **k: {"protokolle": True}; uhr = [1000.0]; post, kopien = [], []
+        N.time = types.SimpleNamespace(monotonic=lambda: uhr[0], time=time.time, strftime=time.strftime, localtime=time.localtime); M.speicher.kopiere = lambda: kopien.append(1); M.MITTEILUNGEN = types.SimpleNamespace(melde=lambda k, t, dazu=None: post.append((k, t, dazu)), verschicke=lambda: None)
+        def neu(): r = N.Bericht(); b.mithoerer[:] = [r.hoere]; return r
+        def warte(r, sek): uhr[0] += sek; r.pruefe()
+        bild = lambda o="M 31": b.schreibe("bild", objekt=o, belichtung=60, hfd_px=3.0)
+        try:
+            r = neu(); r.adresse = "http://waid.local:8095"; self.assertIn("Noch gibt es keinen", r.zeige()); warte(r, 9999); self.assertEqual((r.naechte(), post), ([], []))
+            b.schreibe("montierung", zustand="entparkt"); b.schreibe("aufnahme_start", was="Serie", objekt="M 31"); bild(); warte(r, 9999); self.assertEqual((r.naechte(), post), ([], [])); self.assertIn("lief beim letzten Eintrag noch", r.zeige())
+            b.schreibe("aufnahme_ende", was="Serie", ergebnis="abgebrochen"); warte(r, 10); n = r.naechte(); self.assertEqual((len(n), post), (1, [])); bild(); warte(r, 10)
+            with open(r._pfad(n[0])) as f: self.assertIn("<b>2</b><small>Lights", f.read())
+            warte(r, 1700); self.assertEqual(post, []); warte(r, 100); self.assertEqual(len(post), 1); self.assertEqual(post[0][0], "bericht"); self.assertIn("M 31: 2 Lights", post[0][1]); self.assertTrue(post[0][2]["url"].endswith("/nachtbericht?nacht=" + n[0]))
+            warte(r, 9999); r = neu(); warte(r, 9999); self.assertEqual(len(post), 1)  # kein zweites Mal, auch nicht nach einem Neustart
+            b.schreibe("aufnahme_start", was="Serie", objekt="M 33"); bild("M 33"); b.schreibe("aufnahme_ende", was="Serie", ergebnis="fertig"); b.schreibe("montierung", zustand="geparkt"); warte(r, 290); self.assertEqual(len(post), 1); warte(r, 20); self.assertEqual(len(post), 2); self.assertIn("M 33: 1 Light,", post[1][1])
+            # INDIGO verschwindet mitten in der Aufnahme und kommt nicht wieder
+            b.schreibe("aufnahme_start", was="Serie", objekt="M 33"); bild("M 33"); b.schreibe("indigo", zustand="getrennt"); warte(r, 1700); self.assertEqual(len(post), 2); warte(r, 200); self.assertEqual(len(post), 3)
+            r = neu(); bild(); r.schliesse_ab(False); self.assertEqual((len(post), len(kopien)), (3, 1)); r.schliesse_ab(True); self.assertEqual((len(post), len(kopien)), (4, 2)); r.schliesse_ab(True); self.assertEqual(len(post), 4)
+            # Ein Fehler hält das Ausschalten nicht auf, alte Nächte melden sich nicht, fremde Namen gibt es nicht
+            r.schreibe = lambda: 1 / 0
+            with contextlib.redirect_stderr(io.StringIO()): r.schliesse_ab(True)
+            import beispielnacht; beispielnacht.schreibe(z.SICHERUNG, (2020, 1, 1)); os.utime(os.path.join(b.ordner(), "ereignisse_2020-01-01.jsonl"), (1577900000, 1577900000)); r = neu(); r.schreibe(); r.melde(); self.assertEqual((len(post), r.naechte()[0]), (4, "2020-01-01")); self.assertIn("Nacht davor", r.zeige()); self.assertIn("Nacht danach", r.zeige("2020-01-01"))
+            for x in ("../x", "2020-01-01\n", "2020-01-02", ""): self.assertRaises(z.Fehler, r.zeige, x)
+        finally: z.SICHERUNG, E.BUCH, M.speicher.stand, M.MITTEILUNGEN, N.time, M.speicher.kopiere = alt
+
+    def test_ereignisbuch(self):
+        """Eine Nacht im Ereignisbuch: Aufnahme, Bilder, Autofokus, Guiding, Flip, Störung, und was nicht aufgeschrieben wird."""
+        import datetime, ereignisse as E, mitteilungen as M, bildkontrolle as B, types
+        alt = z.SICHERUNG, E.BUCH, M.speicher.stand, M.time, B.subprocess.run, M.kuehlung.RAMPE; rampe = {"laeuft": False}; M.kuehlung.RAMPE = types.SimpleNamespace(stand=lambda: rampe); z.SICHERUNG = tempfile.mkdtemp(); b = E.BUCH = E.Buch(); m = M.Mitteilungen(); sp = [{"da": False}]; M.speicher.stand = lambda: sp[0]
+        uhr = [1000.0]; M.time = types.SimpleNamespace(monotonic=lambda: uhr[0], time=time.time); K, G, A, P = M.KAMERA, M.GUIDER, M.MONTIERUNG, M.START
+        def zeilen():
+            r = []
+            for n in sorted(os.listdir(b.ordner())) if os.path.isdir(b.ordner()) else ():
+                self.assertTrue(E.NAME.fullmatch(n))
+                with open(os.path.join(b.ordner(), n), encoding="utf-8") as f: r += [json.loads(x) for x in f]
+            shutil.rmtree(b.ordner(), ignore_errors=True)
+            for x in r: self.assertIsNotNone(datetime.datetime.fromisoformat(x.pop("zeit")).tzinfo)
+            return r
+        def e(state="Ok", **i): return {"state": state, "items": i, "soll": {}}
+        w = {}; ind = types.SimpleNamespace(werte=w, meldungen=[])
+        def setze(g, n, x): w[g, n] = x; m.ereignis(ind, (g, n)); m.pruefe(w)
+        def lauf(sek):
+            for _ in range(sek): uhr[0] += 1; m.bild = uhr[0]; m.pruefe(w)
+        try:
+            # Beim Verbinden zählt nur, was gerade läuft oder gilt
+            setze(K, "CCD_LOCAL_MODE", e(OBJECT="M 31")); setze(K, "AGENT_IMAGER_BATCH", e(EXPOSURE=60, COUNT=10)); setze(K, "FOCUSER_POSITION", e(POSITION=1200)); setze(K, P, e(EXPOSURE=False, FOCUSING=False)); setze(G, P, e()); setze(A, "MOUNT_PARK", e(PARKED=True)); setze(A, "MOUNT_TRACKING", e(ON=False)); r = zeilen()
+            self.assertEqual([x["art"] for x in r], ["montierung"]); self.assertEqual(r[0]["zustand"], "geparkt")
+            setze(A, "MOUNT_PARK", e("Busy", PARKED=False)); self.assertEqual(zeilen(), []); setze(A, "MOUNT_PARK", e(PARKED=False)); setze(A, "MOUNT_PARK", e(PARKED=False)); setze(A, "MOUNT_TRACKING", e(ON=True)); self.assertEqual([x["zustand"] for x in zeilen()], ["entparkt", "Nachführung an"])
+            setze(G, P, e("Busy", GUIDING=True)); setze(K, P, e("Busy", EXPOSURE=False, FOCUSING=True)); setze(K, P, e(EXPOSURE=False, FOCUSING=False)); self.assertEqual([(x["art"], x["zustand"], x.get("position")) for x in zeilen()], [("guiding", "start", None), ("autofokus", "start", 1200), ("autofokus", "fertig", 1200)])
+            setze(K, P, e("Busy", EXPOSURE=False, FOCUSING=True)); ind.meldungen.append("Focusing failed"); setze(K, P, e("Busy", EXPOSURE=False, FOCUSING=False)); setze(K, P, e("Busy", FOCUSING=True)); setze(K, P, e(FOCUSING=False)); self.assertEqual([x["zustand"] for x in zeilen()], ["start", "fehler", "start", "fertig"])
+            # Serie mit Störung, Flip und neuem Objekt
+            setze(K, P, e("Busy", EXPOSURE=True)); self.assertEqual(zeilen(), [{"art": "aufnahme_start", "was": "Serie", "objekt": "M 31", "belichtung": 60, "anzahl": 10}])
+            m.arten["montierung"] = "aus"; setze(A, "MOUNT_TRACKING", e(ON=False, OFF=True)); w[K, "AGENT_IMAGER_STATS"] = e(PHASE=3, FRAME=4); w[K, "CCD_FRAME_TYPE"] = e(LIGHT=True); lauf(30); r = zeilen(); self.assertEqual([(x["art"], x.get("kennung")) for x in r], [("montierung", None), ("stoerung", "montierung")])  # auch wenn die Mitteilung aus ist
+            setze(A, "MOUNT_TRACKING", e(ON=True, OFF=False)); lauf(90); self.assertEqual([x["art"] for x in zeilen()], ["montierung", "entwarnung"])
+            for t in ("Meridian flip started", "Meridian flip finished"): ind.meldungen.append(t); m.ereignis(ind, (K, P))
+            setze(K, "CCD_LOCAL_MODE", e(OBJECT="M 33")); self.assertEqual([(x["art"], x.get("zustand"), x.get("objekt")) for x in zeilen()], [("flip", "start", None), ("flip", "fertig", None), ("objekt", None, "M 33")])
+            setze(K, P, e(EXPOSURE=False)); lauf(6); self.assertEqual(zeilen(), [{"art": "aufnahme_ende", "was": "Serie", "objekt": "M 33", "ergebnis": "fertig", "minuten": 2.0, "bilder": 4}])
+            setze(K, P, e("Busy", EXPOSURE=True)); lauf(3); setze(K, M.ABBRUCH, {**e("Busy"), "neu": True}); setze(K, P, e("Alert", EXPOSURE=False)); lauf(6); self.assertEqual(zeilen()[-1]["ergebnis"], "abgebrochen")
+            setze(K, P, e("Busy", EXPOSURE=True)); lauf(3); setze(K, P, e("Alert", EXPOSURE=False)); lauf(6); self.assertEqual(zeilen()[-1]["ergebnis"], "fehler")
+            rampe.update(laeuft=True, phase="kuehlt", text="Kühlt auf −10 °C."); lauf(3); rampe.update(laeuft=False, phase="fertig", text="Fertig."); lauf(3); self.assertEqual([(x["art"], x["zustand"]) for x in zeilen()], [("kuehlung", "start"), ("kuehlung", "fertig")])
+            # Bilder: gemessen, misslungen, verdrängt. Im Verlauf der Bildkontrolle bleibt vom Stand der Anlage nichts
+            k = B.Kontrolle(); k.umstand = lambda: {"objekt": "M 33", "rms": .5, "sensor": -10, "indigo": True}; k.bei_bild = b.bild; jetzt = int(time.time() * 1000)
+            v = {B.START: e("Busy", EXPOSURE=True), (K, "CCD_FRAME_TYPE"): e(LIGHT=True), (K, "AGENT_IMAGER_BATCH"): e(EXPOSURE=60), (K, "CCD_LENS_FOV"): e(PIXEL_SCALE_WIDTH=1 / 3600)}
+            def fertig():
+                for s in ("Busy", "Ok"): v[B.BILD] = e(s, IMAGE="/blob/0x1.fits"); k.ereignis(v, B.BILD, 100.0)
+            aus = [types.SimpleNamespace(returncode=0, stdout=b'{"groesse": 3.5, "sterne": 900, "himmel": 300}', stderr=b"")]; B.subprocess.run = lambda *a, **k: aus[0]
+            fertig(); self.assertEqual(zeilen(), []); k.rechne(); self.assertEqual(zeilen(), [{"art": "bild", "objekt": "M 33", "belichtung": 60, "hfd_px": 3.5, "hfd_bogensekunden": 3.5, "sterne": 900, "himmel": 300, "rms": .5, "sensor": -10}]); self.assertFalse({"umstand", "rms", "fehler"} & set(k.bilder[-1]))
+            # Dateiname und Filtername gehören zum Bild, ein alter Name nicht
+            v[B.FILTER] = e(SLOT_2=True); v[B.RAD] = e(SLOT_NAME_1="Ha", SLOT_NAME_2="L-Pro")
+            for name, wann, soll in (("/bilder/M33_001.fits", 98.0, "M33_001.fits"), (None, 0, None), ("/bilder/alt.fits", 80.0, None), ("None", 99.0, None)):
+                if name: v[B.DATEI] = e(FILE=name); k.ereignis(v, B.DATEI, wann)
+                fertig(); k.rechne(); r = zeilen(); self.assertEqual((r[0].get("datei"), r[0]["filter"]), (soll, "L-Pro"), name)
+            fertig(); fertig(); r = zeilen(); self.assertEqual(len(r), 1); self.assertIn("zu schnell", r[0]["fehler"])
+            aus[0] = types.SimpleNamespace(returncode=1, stdout=b"", stderr=b"kaputt")
+            with contextlib.redirect_stderr(io.StringIO()): k.rechne()
+            r = zeilen(); self.assertEqual((len(r), r[0]["fehler"], r[0]["rms"]), (1, "ließ sich nicht messen", .5))
+            # Von Mittag bis Mittag, höchstens BEHALTE Nächte, und ausgeschaltet nichts
+            for t in ((2026, 3, 5, 23), (2026, 3, 6, 11), (2026, 3, 6, 13)): b.schreibe("waid", datetime.datetime(*t).timestamp())
+            self.assertEqual(sorted(os.listdir(b.ordner())), ["ereignisse_2026-03-05.jsonl", "ereignisse_2026-03-06.jsonl"])
+            for i in range(E.BEHALTE + 5): b.schreibe("waid", datetime.datetime(2026, 5, 1, 20).timestamp() + i * 86400)
+            self.assertEqual(len(os.listdir(b.ordner())), E.BEHALTE); self.assertNotIn("ereignisse_2026-03-05.jsonl", os.listdir(b.ordner())); zeilen()
+            sp[0] = {"da": True, "protokolle": False}; b.schreibe("waid"); self.assertEqual(zeilen(), []); sp[0] = {"da": False}
+            z.SICHERUNG = "/dev/null"; f = io.StringIO()
+            with contextlib.redirect_stderr(f): b.schreibe("waid"); b.schreibe("waid")
+            self.assertEqual(f.getvalue().count("Ereignisbuch"), 1)  # klagt einmal, wirft nichts
+        finally: z.SICHERUNG, E.BUCH, M.speicher.stand, M.time, B.subprocess.run, M.kuehlung.RAMPE = alt
+
+    def test_hausmelder(self):
+        """Home Assistant über MQTT: Anmeldung, Erkennung, Werte, Meldungen, letzter Wille und geplantes Ausschalten, gegen einen nachgebauten Broker."""
+        import hausmelder as H, mitteilungen as M, stat, types
+        pakete, leitungen, code = [], [], [0]
+        class Broker(socketserver.BaseRequestHandler):
+            def handle(self):
+                leitungen.append(self.request); f = self.request.makefile("rb")
+                try:
+                    while kopf := f.read(1):
+                        n = schub = 0
+                        while True:
+                            b = f.read(1)[0]; n |= (b & 127) << schub; schub += 7
+                            if b < 128: break
+                        r = f.read(n); pakete.append((kopf[0], r))
+                        if kopf[0] == 0x10: self.request.sendall(bytes([0x20, 2, 0, code[0]]))
+                        if kopf[0] == 0xC0: self.request.sendall(b"\xd0\0")
+                except (OSError, IndexError): pass
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Broker); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def themen():
+            r = {}
+            for k, b in list(pakete):
+                if k >> 4 == 3: n = struct.unpack("!H", b[:2])[0]; r.setdefault(b[2:2 + n].decode(), []).append((k & 1, b[2 + n:].decode()))
+            return r
+        def warte(f):
+            for _ in range(100):
+                if f(): return True
+                time.sleep(.05)
+            return False
+        alt = H.MELDER, M.MITTEILUNGEN, H.TAKT, z.SICHERUNG; z.SICHERUNG = tempfile.mkdtemp(); H.TAKT = .1; h = H.MELDER = H.Melder(); m = M.MITTEILUNGEN = M.Mitteilungen()
+        def einst(**ha): c, t = ruf_json("/mitteilungen", {"ha": ha}); return c, json.loads(t) if t.startswith("{") else t
+        ein = {"an": True, "host": "127.0.0.1", "port": srv.server_address[1], "nutzer": "waid", "passwort": "geheim"}
+        try:
+            h.starte()
+            for d in ({"host": 5}, {"passwort": "x" * 201}): self.assertEqual(einst(**d)[0], 400)
+            self.assertIn("Port", einst(port=0)[1]["fehler"]); self.assertIn("Adresse", einst(an=True)[1]["fehler"])
+            code[0] = 5; self.assertIn("Passwort stimmen nicht", einst(**ein)[1]["fehler"]); self.assertFalse(h.d["an"]); code[0] = 0; pakete.clear()
+            c, d = einst(**ein); self.assertEqual((c, d["ha"]["an"], d["ha"]["passwort"]), (200, True, True)); self.assertNotIn("geheim", ruf("/mitteilungen")[1])
+            self.assertEqual(stat.S_IMODE(os.stat(z.SICHERUNG + "/hausmelder.json").st_mode), 0o600)
+            self.assertTrue(warte(lambda: "waid/status" in themen())); t = themen()
+            an = [b for k, b in pakete if k == 0x10][-1]; self.assertEqual((an[:7], an[7]), (b"\0\4MQTT\4", 0xE6)); self.assertIn(b"\0\x0bwaid/status\0\7offline\0\4waid\0\6geheim", an)
+            erk = {k: json.loads(v[0][1]) for k, v in t.items() if k.startswith("homeassistant/")}; self.assertEqual(len(erk), len(H.WERTE) + 3); self.assertEqual(len({e["unique_id"] for e in erk.values()}), len(erk))
+            self.assertEqual(erk["homeassistant/binary_sensor/waid/verbunden/config"]["payload_off"], "offline"); self.assertNotIn("availability_topic", erk["homeassistant/binary_sensor/waid/verbunden/config"])
+            self.assertEqual((t["waid/status"], t["waid/betrieb"]), ([(1, "online")], [(1, "an")])); w = json.loads(t["waid/zustand"][0][1]); self.assertEqual(set(w), {k for k, *_ in H.WERTE}); self.assertEqual((w["indigo"], w["aufnahme"], w["stoerung"]), (False, None, "Keine"))
+            K, G, B = M.KAMERA, M.GUIDER, M.MONTIERUNG; p = lambda s, **i: {"state": s, "items": i}
+            m.ind = types.SimpleNamespace(werte={M.SEQUENZ: p("Busy"), (K, M.START): p("Busy", EXPOSURE=True), (G, M.START): p("Busy"), M.STATS: p("Ok", RMSE_RA_S=.3, RMSE_DEC_S=.4), (K, "AGENT_IMAGER_STATS"): p("Ok", FRAME=7, FRAMES=60),
+                (K, "CCD_LOCAL_MODE"): p("Ok", OBJECT="M 31"), (B, "MOUNT_TRACKING"): p("Ok", ON=True), M.LAGE: p("Ok", TIME_TO_TRANSIT=1.5), (B, "MOUNT_SIDE_OF_PIER"): p("Ok", WEST=True, EAST=False)})
+            m.akt = {("stern", "x"): {"gemeldet": True, "text": "Seit 30 s keine Messung."}, ("kamera", "y"): {"gemeldet": False, "text": "noch nicht"}}
+            self.assertTrue(warte(lambda: '"M 31"' in themen()["waid/zustand"][-1][1])); w = json.loads(themen()["waid/zustand"][-1][1])
+            self.assertEqual([w[k] for k in ("indigo", "aufnahme", "sequenz", "guiding", "rms", "bild", "meridian", "pier", "gestoert", "stoerung", "geparkt")], [True, True, True, True, .5, "7 von 60", 90, "West", True, "Seit 30 s keine Messung.", None])
+            m.melde("stern", "weg"); self.assertTrue(warte(lambda: "waid/meldung" in themen())); r, t = themen()["waid/meldung"][0]; self.assertEqual((r, json.loads(t)), (0, {"event_type": "stern", "titel": "Leitstern verloren", "text": "weg", "typ": "dringend"}))
+            n = len(leitungen); leitungen[-1].shutdown(socket.SHUT_RDWR); self.assertTrue(warte(lambda: h.fehler or h.leitung is None)); h.neu.set(); self.assertTrue(warte(lambda: len(leitungen) > n and h.leitung))  # verbindet sich wieder
+            h.melde_ab("heruntergefahren"); self.assertTrue(warte(lambda: themen()["waid/betrieb"][-1][1] == "heruntergefahren"))
+            self.assertEqual(einst(nutzer="anders")[1]["ha"]["passwort"], False)  # das Passwort geht nicht mit einem anderen Benutzer mit
+            einst(an=False); self.assertTrue(warte(lambda: h.leitung is None and themen()["waid/status"][-1][1] == "offline")); self.assertFalse(H.Melder().d["an"])
+        finally: h.aus.set(); h.neu.set(); H.MELDER, M.MITTEILUNGEN, H.TAKT, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
+
     def test_routen(self):
         """Jede Route weist ab, was nicht passt, und jede Datei, die eine Seite lädt, wird auch ausgeliefert."""
         def roh(pfad, d, **kopf):
@@ -938,7 +1113,12 @@ class T(unittest.TestCase):
             with self.subTest(pfad):
                 self.assertEqual(roh(pfad, b"{}", Origin="http://boese.example")[0], 403)
                 self.assertEqual(roh(pfad, b"")[0], 400)
-                if route.grenze < 1e6: self.assertEqual(roh(pfad, b"x" * (route.grenze + 1))[0], 400)
+                if route.grenze < 1e6:
+                    # Waid weist ab, ohne den Rest zu lesen. Ist der Körper groß, reißt dabei manchmal die Leitung, bevor die 400 ankommt.
+                    try: c = roh(pfad, b"x" * (route.grenze + 1))[0]
+                    except urllib.error.URLError as e: self.assertIsInstance(e.reason, (ConnectionResetError, BrokenPipeError)); c = 400
+                    except ConnectionResetError: c = 400
+                    self.assertEqual(c, 400)
                 if not route.mit_frage: self.assertEqual(roh(pfad + "?a=1", b"{}")[0], 400)
                 if route.lies is server.lies_json:
                     for d in (b"[]", b"5", b"null", b"{kaputt", b"\xff"): c, t = roh(pfad, d); self.assertEqual(c, 400, d); self.assertIn("Ungültige Anfrage.", t)

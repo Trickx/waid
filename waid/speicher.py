@@ -58,6 +58,15 @@ def _starte(tat):
         raise telescopius.Fehler("Das System hat abgelehnt: " + e.stderr.strip()[:200])
 
 
+def kopiere():
+    """Bringt die Protokolle sofort auf das Speicherziel, vor dem Herunterfahren. Sonst kommt der Dienst alle 5 min von selbst."""
+    if system.ist_dienst():
+        try:
+            _starte("logs")
+        except telescopius.Fehler as e:
+            sys.stderr.write(f"Protokolle kopieren: {e}\n")
+
+
 def tu(tat):
     if not isinstance(tat, str) or tat not in TATEN:
         raise ValueError("was")

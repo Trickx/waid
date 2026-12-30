@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import threading
 import time
@@ -31,7 +32,10 @@ import handfokus  # noqa: E402
 import helligkeit  # noqa: E402
 import kalibrierung  # noqa: E402
 import kuehlung  # noqa: E402
+import ereignisse  # noqa: E402
+import hausmelder  # noqa: E402
 import mitteilungen  # noqa: E402
+import nachtbericht  # noqa: E402
 import panorama  # noqa: E402
 import speicher  # noqa: E402
 import system  # noqa: E402
@@ -222,7 +226,7 @@ class Route(NamedTuple):
 
 
 GET, POST = {}, {}
-SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel")  # ohne Anmeldung geht es von hier zur Anmeldung
+SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel", "/nachtbericht")  # ohne Anmeldung geht es von hier zur Anmeldung
 JS = (
     "gemeinsam.js", "rampe.js", "session.js", "aufnahme.js", "fokus.js", "kalibrierung.js", "ziel.js", "zielliste.js",
     "ort.js", "zugang.js", "speicher.js", "geraete.js", "einstellungen.js", "powerbox.js", "filter.js",
@@ -478,14 +482,21 @@ def montierung_fahren(a, d):
 
 @get("/mitteilungen")
 def mitteilungen_stand(a, q):
-    return mitteilungen.MITTEILUNGEN.stand()
+    return {**mitteilungen.MITTEILUNGEN.stand(), "ha": hausmelder.MELDER.stand()}
 
 
-@post("/mitteilungen", 4096, dazu=lambda: mitteilungen.MITTEILUNGEN.stand())
+@post("/mitteilungen", 4096, dazu=lambda: mitteilungen_stand(None, None))
 def mitteilungen_stellen(a, d):
     m = mitteilungen.MITTEILUNGEN
     m.teste() if d.get("test") is True else m.stelle(d)
-    return m.stand()
+    if "ha" in d:
+        hausmelder.MELDER.stelle(d["ha"])
+    return mitteilungen_stand(a, None)
+
+
+@get("/nachtbericht")
+def nachtbericht_zeigen(a, q):
+    a.antwort(nachtbericht.BERICHT.zeige(q.get("nacht")))
 
 
 # Rechner
@@ -524,7 +535,15 @@ def system_stand(a, q):
 
 @post("/system", 200)
 def system_tun(a, d):
-    system.tu(d.get("was"))
+    was = d.get("was")
+
+    def vorher():
+        ereignisse.BUCH.schreibe("waid", zustand="Rechner aus" if was == "aus" else "Neustart des Rechners")
+        nachtbericht.BERICHT.schliesse_ab(was == "aus")
+    system.tu(was, vorher)
+    if was == "waid":
+        ereignisse.BUCH.schreibe("waid", zustand="Neustart von Waid")
+    hausmelder.MELDER.melde_ab("heruntergefahren" if d.get("was") == "aus" else "neustart")
     return {"start": system.START}
 
 
@@ -656,9 +675,15 @@ if __name__ == "__main__":
     kal = kalibrierung.Aufraeumer(lies_stand, beende_kal)
     autofokus.MITSCHRIFT.mithoerer = (speicher.BEOBACHTET + handfokus.BEOBACHTET + kalibrierung.BEOBACHTET,
                                       lambda ind: (handfokus.RUECK.pruefe(ind), speicher.GUIDINGLOG.pruefe(ind), kal.pruefe(ind)))
+    nachtbericht.BERICHT.adresse = f"http://{socket.gethostname().split('.')[0]}.local:{PORT}"
+    nachtbericht.BERICHT.starte()
+    ereignisse.BUCH.schreibe("waid", zustand="gestartet")
     mitteilungen.MITTEILUNGEN.starte()
+    hausmelder.MELDER.starte()
     zielliste.LISTE.starte()
     bildkontrolle.KONTROLLE.bei_light = lambda pfad, zeit, ort: zielliste.LISTE.zaehle(pfad, zeit, ort, lies_stand().get("plan"))
+    bildkontrolle.KONTROLLE.umstand = lambda: hausmelder.zustand(mitteilungen.MITTEILUNGEN)
+    bildkontrolle.KONTROLLE.bei_bild = ereignisse.BUCH.bild
     bildkontrolle.KONTROLLE.starte()
     kuehlung.RAMPE.starte()
     autofokus.MITSCHRIFT.starte(lambda af: aendere_stand({"af": af}))
