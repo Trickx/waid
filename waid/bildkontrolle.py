@@ -20,7 +20,8 @@ import telescopius  # noqa: E402
 KAMERA = "Imager Agent"
 START, BILD = (KAMERA, "AGENT_START_PROCESS"), (KAMERA, "CCD_IMAGE")
 FILTER, SEQUENZ = (KAMERA, "AGENT_WHEEL_FILTER"), ("Scripting Agent", "SEQUENCE_STATE")
-FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN")
+ORT = "Mount Agent", "MOUNT_EQUATORIAL_COORDINATES"
+FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN"), ORT
 FLIPBILD = .11      # Sekunden: Dieses Bild löst in der Nachtsequenz nur den Flip aus, siehe nachtsequenz.js
 NACHT = 14 * 3600   # so weit reicht der Verlauf zurück
 HOECHSTENS = 2000   # Bilder im Verlauf
@@ -123,6 +124,7 @@ class Kontrolle:
     def __init__(self):
         self.schloss, self.neu, self.aus = threading.Lock(), threading.Event(), threading.Event()
         self.auftrag, self.rechnet, self.vorher, self.serie = None, False, None, 0.0
+        self.bei_light = None  # bekommt Pfad, Belichtung und Ort der Montierung jedes fertigen Lights
         self.erstes, self.anderes = None, None  # Sterne des ersten Bildes, und eines, das nicht dazu passt
         try:
             with open(self._datei(), encoding="utf-8") as f:
@@ -180,6 +182,12 @@ class Kontrolle:
             self.auftrag = pfad, {"t": int(time.time() * 1000), "lauf": self.lauf, "zeit": _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), "filter": filter_,
                                   "gain": _zahl(i("CCD_GAIN", "GAIN")), "masstab": (_zahl(i("CCD_LENS_FOV", "PIXEL_SCALE_WIDTH")) or 0) * 3600 or None}
         self.neu.set()
+        if self.bei_light:
+            try:
+                ort = w.get(ORT, {}).get("items", {})
+                self.bei_light(pfad, _zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")), (_zahl(ort.get("RA")), _zahl(ort.get("DEC"))))
+            except (OSError, ValueError, telescopius.Fehler) as e:  # das Messen geht trotzdem weiter
+                sys.stderr.write(f"Zielliste: {e}\n")
 
     def _drift(self, d):
         """Ersetzt die Orte der Sterne durch den Versatz zum ersten Bild und dessen Zeit."""

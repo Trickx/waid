@@ -18,6 +18,7 @@ GUIDER = "Guider Agent"
 SOLVER = ("Platesolver Agent", "Astrometry Agent", "ASTAP Agent")
 ZIEL_EIGENSCHAFT = "AGENT_PLATESOLVER_GOTO_SETTINGS"
 SKRIPT = re.compile(r"AGENT_SCRIPTING_SCRIPT_\d+$")
+EIGEN = re.compile(r"(#SEQUENCE\s+)?Waid\b")  # andere Sequenzen gehen Waid nichts an
 ZAHL = r"[+-]?\d+\.?\d*"
 # Nur aktive Bausteine: Zeilen, die mit // beginnen, bleiben unberührt.
 GOTO = re.compile(r"^(?P<vor>[^\S\n]*sequence\.(?:precise_goto\(\s*%s\s*,\s*|slew\(\s*))(?P<ra>%s)\s*,\s*(?P<dec>%s)(?P<nach>\s*\);)"
@@ -54,7 +55,8 @@ class Indigo:
 
     def _sende(self, nachricht):
         try:
-            self.s.sendall(json.dumps(nachricht).encode() + b"\n")
+            # Umlaute im Klartext: INDIGO liest „\u00f6“ nicht als ö, sondern speichert „u00f6“.
+            self.s.sendall(json.dumps(nachricht, ensure_ascii=False).encode() + b"\n")
         except OSError as e:
             raise Fehler(f"Die Verbindung zum INDIGO-Server ist abgebrochen ({e}).")
 
@@ -206,7 +208,7 @@ def lage(ind):
         if geraet != SCRIPTING or not SKRIPT.match(name or ""):
             continue
         text = p["items"].get("SCRIPT") or ""
-        if "new Sequence(" not in text:
+        if "new Sequence(" not in text or not EIGEN.match(p["items"].get("NAME") or ""):
             continue
         # Bausteine mit denselben Koordinaten gehören zusammen (Slew und danach Precise goto).
         gruppen = {}

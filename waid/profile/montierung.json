@@ -1,0 +1,8 @@
+{
+  "geraet": "montierung",
+  "gruppen": [
+    {"gruppe": "Nachführung", "erklaerung": "nachfuehrung", "felder": [
+      {"name": "Geschwindigkeit", "eigenschaft": "MOUNT_TRACK_RATE", "auswahl": {"SIDEREAL": "Sterne", "LUNAR": "Mond", "SOLAR": "Sonne"}}
+    ]}
+  ]
+}

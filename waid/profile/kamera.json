@@ -1,0 +1,16 @@
+{
+  "geraet": "kamera",
+  "gruppen": [
+    {"gruppe": "Aufnahme", "erklaerung": "bildart", "felder": [
+      {"name": "Gain", "eigenschaft": "CCD_GAIN", "wert": "GAIN", "plan": "gain"},
+      {"name": "Offset", "eigenschaft": "CCD_OFFSET", "wert": "OFFSET", "plan": "offset"},
+      {"name": "Solltemperatur", "eigenschaft": "CCD_COOLER", "einheit": "°C", "plan": "temp", "von": -50, "bis": 40, "leer": "ohne Kühlung", "sperre": "kuehlrampe"},
+      {"name": "Bildmodus", "eigenschaft": "CCD_MODE", "auswahl": "bildmodi"},
+      {"name": "Dateiformat", "eigenschaft": "CCD_IMAGE_FORMAT", "auswahl": {"FITS": "FITS", "XISF": "XISF", "TIFF": "TIFF", "RAW": "RAW"}}
+    ]},
+    {"gruppe": "Teleskop", "felder": [
+      {"name": "Brennweite", "eigenschaft": "CCD_LENS", "wert": "FOCAL_LENGTH", "einheit": "mm", "faktor": 10},
+      {"name": "Öffnung", "eigenschaft": "CCD_LENS", "wert": "APERTURE", "einheit": "mm", "faktor": 10}
+    ]}
+  ]
+}

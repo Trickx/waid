@@ -22,7 +22,7 @@ function geaendert(g,p,vor,neu){
     if(g===GUI&&neu.state==="Alert"&&was!=="PREVIEW_1")fehler="Das Guiding ist gescheitert. "+(log[0]?log[0].t:"");
   }
   if(p==="AGENT_START_PROCESS"&&neu.state==="Busy"){const w=Object.keys(neu.items).find(k=>neu.items[k]===true);if(w)M["lief"+g]=w}
-  if(g===SKR&&p==="SEQUENCE_STATE"&&vor.state==="Busy"&&neu.state!=="Busy"&&!FLIP.eigen()){if(neu.state==="Ok"){speichere({fertig:Date.now()});if(NSEQ.gescheitert())fehler="Die Nachtsequenz musste nach einem Fehler vorzeitig aufhören. Einzelheiten stehen in den Meldungen."}else fehler="Die Sequenz wurde beendet. "+(wert(SKR,"SEQUENCE_FAILURE","MESSAGE")||(log[0]?log[0].t:""))}
+  if(g===SKR&&p==="SEQUENCE_STATE"&&vor.state==="Busy"&&neu.state!=="Busy"&&!FLIP.eigen()){if(neu.state==="Ok"){speichere({fertig:Date.now()});if(NSEQ.gescheitert())fehler="Die Sequenz musste nach einem Fehler vorzeitig aufhören. Einzelheiten stehen in den Meldungen."}else fehler="Die Sequenz wurde beendet. "+(wert(SKR,"SEQUENCE_FAILURE","MESSAGE")||(log[0]?log[0].t:""))}
   if(g===KAM&&p==="AGENT_IMAGER_STATS"){const f=neu.items.FRAME+"/"+neu.items.PHASE;if(f!==M.bild){M.bild=f;M.bildZeit=Date.now()}}
   if(p==="AGENT_PLATESOLVER_WCS"&&neu.state==="Ok"&&Number(neu.items.WIDTH)>0&&(vor.state!=="Ok"||vor.items.ANGLE!==neu.items.ANGLE)){
     M.davor=M.winkel;M.winkel=Number(neu.items.ANGLE)}
@@ -62,7 +62,7 @@ function bieteWerte(name){
   const o=andereWerte(true);if(!Object.keys(o).length)return;
   frage("Kamerawerte übernehmen?","Nach dem Laden von „"+name+"“ steht in INDIGO: "+werteText(o)+". Danach prüft Waid gegen diese Werte.","Übernehmen",()=>uebernimmWerte(o))}
 async function uebernimmWerte(o){
-  await speichere({plan:{...P(),...o}})}
+  await speichere({plan:{...P(),...o}});if("temp" in o)await NSEQ.legeAb()}
 /* ---------- Rechnen ---------- */
 function lies(t,max){ // „0hr 42' 44"“ wie bei Telescopius, „00 42 44“, „00h42m44s“, „0.7123“, „0,7123“
   t=String(t).trim().replace(/−/g,"-").replace(",",".");const m=t.match(/\d+(\.\d+)?/g);
@@ -77,9 +77,10 @@ function hoehe(ra,dec,t){const b=standort("LATITUDE")*rad,h=(sternzeit(t)-ra)*15
 const bisMeridian=(ra,t)=>(((ra-sternzeit(t))%24+24)%24)/1.0027379; // Stunden
 function abstand(r1,d1,r2,d2){const a=Math.sin((d1-d2)*rad/2)**2+Math.cos(d1*rad)*Math.cos(d2*rad)*Math.sin((r1-r2)*15*rad/2)**2;return 2*Math.asin(Math.min(1,Math.sqrt(a)))/rad}
 const rest=(soll,ist)=>(((soll-ist+90)%180)+180)%180-90;
-/* Liest eine gespeicherte Sequenz so weit, wie es für den Vergleich nötig ist. */
-function sequenzen(){return Object.entries(G[SKR]||{}).filter(([n,x])=>/^AGENT_SCRIPTING_SCRIPT_\d+$/.test(n)&&/new Sequence\(/.test(x.items.SCRIPT||"")).map(([n,x])=>({id:n,titel:String(x.items.NAME).replace(/^#SEQUENCE\s+/,""),text:x.items.SCRIPT.replace(/^\s*\/\/.*$/gm,"")}))}
-function plansequenz(p=P()){if(NSEQ.gewaehltIn(p))return NSEQ.eintrag(p);return p.weg&&p.weg!=="serie"?sequenzen().find(s=>s.titel===p.weg):null}
+/* Nur Sequenzen, deren Name mit „Waid“ beginnt. Alle anderen gehen Waid nichts an.
+   Liest eine gespeicherte Sequenz so weit, wie es für den Vergleich nötig ist. */
+function sequenzen(){return Object.entries(G[SKR]||{}).filter(([n,x])=>/^AGENT_SCRIPTING_SCRIPT_\d+$/.test(n)&&/^(#SEQUENCE\s+)?Waid\b/.test(x.items.NAME)&&/new Sequence\(/.test(x.items.SCRIPT||"")).map(([n,x])=>({id:n,titel:String(x.items.NAME).replace(/^#SEQUENCE\s+/,""),text:x.items.SCRIPT.replace(/^\s*\/\/.*$/gm,"")}))}
+function plansequenz(p=P()){return p.weg&&p.weg!=="serie"?sequenzen().find(s=>s.titel===p.weg):null}
 function inhalt(text){const z="\\s*([+-]?[\\d.]+)\\s*",o={ziele:[],serien:[],schleife:/\.repeat\(/.test(text),flip:/\.enable_meridian_flip\(/.test(text),flipNach:Number((text.match(/\.enable_meridian_flip\([^,)]*,\s*([+-]?[\d.]+)/)||[])[1])||0,stopHa:lies((text.match(/\.break_at_ha\(\s*"?([^")]+)/)||[])[1]||"",24),guiding:/\.(start_guiding|calibrate_guiding)/.test(text),dithern:/\.enable_dithering\(/.test(text),hoehe:[],objekt:(text.match(/\.set_object_name\(\s*"((?:[^"\\]|\\.)*)"/)||[])[1]};
   for(const m of text.matchAll(RegExp("\\.(?:wait_until_target_altitude_above|break_if_target_altitude_below)\\("+z+","+z+","+z+"\\)","g")))o.hoehe.push([+m[2],+m[3]]);
   for(const m of text.matchAll(RegExp("\\.precise_goto\\("+z+","+z+","+z+"\\)","g")))o.ziele.push([+m[2],+m[3]]);
@@ -100,13 +101,13 @@ function pruefStart(c,p,jetzt){
   else a.stufe==="zuviel"?c.warn("Startzeit "+p.start+" passt nicht gut",rat,...knopf):c.ok("Startzeit "+p.start,rat,...knopf)}
 async function nimmStart(zeit){
   if(schmutzig){$("#plan").start.value=zeit;plane()} // zusammen mit den übrigen Eingaben speichern
-  else await speichere({plan:{...P(),start:zeit}})}
+  else{await speichere({plan:{...P(),start:zeit}});await NSEQ.legeAb()}}
 function pruefPlan(){
   const c=liste(),p=entwurf(),jetzt=Date.now(); // dieselben Werte wie im Nachtverlauf, auch ungespeicherte
   if(schmutzig){c.warn("Änderungen sind noch nicht gespeichert");if(p.ra===undefined){c.nein("Bitte RA und Dec prüfen");return c.l}if(!(p.anzahl>0&&p.zeit>0)){c.nein("Bitte Anzahl und Belichtung prüfen");return c.l}}
   if(p.ra===undefined){c.offen("Noch keine Session geplant","Aus Telescopius übernommene Ziele stehen hier schon drin.");return c.l}
   const sek=p.anzahl*p.zeit;
-  c.ok(p.name+": RA "+sexa(p.ra,true)+", Dec "+sexa(p.dec));
+  c.ok(p.name+": RA "+sexa(p.ra,true)+", Dec "+sexa(p.dec),objektText(p));
   pruefStart(c,p,jetzt);
   if(!isNaN(sternzeit(jetzt))){
     const a=ablauf(p),ab=a?a.start:jetzt;
@@ -114,7 +115,7 @@ function pruefPlan(){
     Math.min(h,e)<15?c.warn(t,"Das Ziel steht zu tief."):Math.min(h,e)<30?c.warn(t,"Unter 30° leidet die Bildqualität deutlich."):c.ok(t);
     const m=bisMeridian(p.ra,ab),mt="Meridiandurchgang um "+uhr(ab+m*36e5),flip=flippt(p);
     const q=flip&&plansequenz(),nach=q?inhalt(q.text).flipNach*60:FLIP.NACH;
-    if(m*3600<sek)flip?nach<FLIP.NACH-.5?c.warn(mt,`Die Sequenz flippt schon ${nach>0?komma(nach,0)+" min danach":"am Meridian"}. Im Baustein Meridian Flip besser 0:10 eintragen.`):c.ok(mt,`Die Sequenz flippt nach dem Bild, das ${komma(nach,0)} min dahinter läuft.`):c.warn(mt,p.weg==="serie"?"Die einfache Serie flippt nicht. Kürzer planen oder eine Sequenz mit Meridian Flip nehmen.":"In der Sequenz fehlt der Baustein Meridian Flip.");
+    if(m*3600<sek)flip?nach<FLIP.NACH-.5?c.warn(mt,`Die Sequenz flippt schon ${nach>0?komma(nach,0)+" min danach":"am Meridian"}. Im Baustein Meridian Flip besser 0:10 eintragen.`):c.ok(mt,`Die Sequenz flippt nach dem Bild, das ${komma(nach,0)} min dahinter läuft.`):c.warn(mt,p.weg==="serie"?"Ohne Sequenz gibt es keinen Flip. Kürzer planen oder eine Sequenz mit Meridian Flip nehmen.":"In der Sequenz fehlt der Baustein Meridian Flip.");
     else c.ok("Kein Meridiandurchgang während der Aufnahmen");
     if(a&&Math.max(ab,a.n.von)-ab>6e4)c.warn("Zum Start ist es noch nicht dunkel",a.n.name+" ab "+uhr(a.n.von)+".");
     if(a&&ab+sek*1e3-a.n.bis>6e4)c.warn("Die Aufnahmen enden nach der Nacht",a.n.name+" bis "+uhr(a.n.bis)+".");
@@ -123,25 +124,10 @@ function pruefPlan(){
   c.ok(`${p.anzahl} Lights zu ${komma(p.zeit,p.zeit%1?1:0)} s, zusammen ${dauer(sek)}`);
   p.pa===null?c.warn("Kein Kamerawinkel geplant","Für eine zweite Nacht am selben Ziel sollte er gleich sein."):c.ok("Kamerawinkel "+komma(p.pa)+"°");
   if(schmutzig)return c.l; // INDIGO bekommt die Werte erst beim Speichern
-  const s=solver();
-  if(s){abstand(zahl(s,"AGENT_PLATESOLVER_GOTO_SETTINGS","RA"),zahl(s,"AGENT_PLATESOLVER_GOTO_SETTINGS","DEC"),p.ra,p.dec)<.01?c.ok("Ziel im Solver eingestellt"):c.nein("Im Solver steht ein anderes Ziel","",()=>stelleEin(),"Einstellen")}
+  // Das Ziel im Solver wird nicht geprüft: INDIGO vergisst es beim Neustart, und Waid und die Sequenzen setzen es vor jedem Anfahren selbst.
   if(p.weg==="serie"){
     const o=wert(KAM,"CCD_LOCAL_MODE","OBJECT");if(o!==undefined)o===datei(p.name)?c.ok("Objektname für die Dateien: "+o):c.warn("Objektname in INDIGO: "+(o||"leer"),"Er steht im Dateinamen.",()=>stelleEin(),"Einstellen");
-  }else if(NSEQ.gewaehltIn(p))NSEQ.pruefe(c,p);
-  else{
-    const q=plansequenz();if(!q)c.nein("Sequenz „"+p.weg+"“ gibt es nicht mehr");
-    else{const i=inhalt(q.text),link=`Mit „Ziel aus Telescopius“ oder in A1 ändern.`;
-      if(!i.ziele.length)c.warn("Die Sequenz fährt kein Ziel an","Das Teleskop muss vorher auf dem Ziel stehen.");
-      else i.ziele.some(z=>abstand(z[0],z[1],p.ra,p.dec)<.02)?c.ok("Sequenz enthält das geplante Ziel"):c.nein("Die Sequenz fährt ein anderes Ziel an: RA "+sexa(i.ziele[0][0],true)+", Dec "+sexa(i.ziele[0][1]),link);
-      const fremd=i.hoehe.find(z=>abstand(z[0],z[1],p.ra,p.dec)>=.02);
-      if(fremd)c.nein("Die Sequenz prüft die Höhe eines anderen Ziels: RA "+sexa(fremd[0],true)+", Dec "+sexa(fremd[1]),"Sie wartet sonst womöglich die ganze Nacht. "+link);
-      else if(i.hoehe.length)c.ok("Höhenprüfung gilt dem geplanten Ziel");
-      if(p.dither>0&&i.guiding&&!i.dithern)c.warn("Die Sequenz schaltet Dithering nicht ein",link);
-      if(i.objekt!==undefined&&i.objekt!==datei(p.name))c.warn("Objektname in der Sequenz: "+(i.objekt||"leer"),"Er steht im Dateinamen. "+link);
-      if(!i.serien.length)c.nein("Die Sequenz nimmt keine Bilder auf","In A1 den Baustein für die Aufnahmeserie ergänzen.");
-      else if(i.schleife)c.warn("Die Sequenz enthält Schleifen","Anzahl der Lights bitte in A1 prüfen.");
-      else i.serien.reduce((s,x)=>s+x[0],0)===p.anzahl&&i.serien.every(x=>gleich(x[1],p.zeit))?c.ok("Lights in der Sequenz stimmen"):c.nein("In der Sequenz stehen andere Lights: "+i.serien.map(x=>x[0]+" × "+x[1]+" s").join(", "),"In A1 oder hier im Plan anpassen.")}
-  }
+  }else NSEQ.pruefe(c,p);
   return c.l}
 
 function pruefGeraete(){
@@ -168,10 +154,8 @@ function pruefGeraete(){
   if(G[MON]){
     if(gewaehlt(MON,"FILTER_MOUNT_LIST")){
       const r=gewaehlt(MON,"MOUNT_TRACK_RATE");if(r&&r!=="SIDEREAL")c.nein("Nachführrate steht auf "+r,"",setzeAn(MON,"MOUNT_TRACK_RATE","SIDEREAL"),"Auf Sterne");
-      const br=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LATITUDE"),la=zahl(MON,"MOUNT_GEOGRAPHIC_COORDINATES","LONGITUDE"),lst=zahl(MON,"MOUNT_LST_TIME","TIME");
-      if(!br&&!la)c.nein("Kein Standort eingetragen","Mount Agent, Standort über die Adresse setzen.");
-      else if(!isNaN(lst)){const ab=Math.abs(((lst-sternzeit(Date.now())+36)%24)-12)*60;ab<3?c.ok("Standort und Uhrzeit passen zusammen"):c.nein("Uhrzeit oder Standort stimmt nicht","Die Sternzeit weicht um "+komma(ab,0)+" min von diesem Gerät ab.")}
     }
+    ORT.pruefe(c);
   }
   if(NSEQ.gewaehltIn(p))NSEQ.pruefeGeraete(c);
   // Solver und Verknüpfungen
@@ -319,11 +303,9 @@ async function fokussiere(){
   await zahlSetzen(KAM,"AGENT_IMAGER_BATCH",{COUNT:1,EXPOSURE:Number(S.afzeit||3)});vorFokus=alt;await starte(KAM,"FOCUSING")}
 async function fahreAn(){const p=P(),s=solver();await zahlSetzen(s,"AGENT_PLATESOLVER_GOTO_SETTINGS",{RA:p.ra,DEC:p.dec});await starte(s,"PRECISE_GOTO")}
 async function nimmAuf(){
-  const q=plansequenz();await speichere({fertig:null});M.bildZeit=Date.now();A.flip=0;A.setzen=[];
+  await speichere({fertig:null});M.bildZeit=Date.now();A.flip=0;A.setzen=[];
   if(P().weg==="serie"){await stelleEin();await starte(KAM,"EXPOSURE")}
-  else if(NSEQ.gewaehltIn(P()))await NSEQ.beginne();
-  else if(q){await FLIP.bibliothek();await schalte(SKR,"AGENT_SCRIPTING_EXECUTE_SCRIPT",q.id)}
-  else throw Error("Die geplante Sequenz gibt es nicht mehr.")}
+  else await NSEQ.beginne()}
 /* ---------- Anzeige ---------- */
 const PHASE={"-2":"Ignoriert","-1":"Vorschau",0:"Guiding",1:"Vorbereitung",2:"Dec-Spiel wird entfernt",3:"RA-Spiel wird entfernt",4:"Kalibrierung Nord",5:"Kalibrierung Süd",6:"Kalibrierung West",7:"Kalibrierung Ost",8:"Gescheitert",9:"Beendet"};
 function live(){
@@ -359,7 +341,7 @@ const T={...PAT,
   fokus:fokussiere, messen:()=>starte(solver(),"SOLVE"), kalibriere:()=>starte(GUI,"CALIBRATION_AND_GUIDING"), guiden:()=>starte(GUI,"GUIDING"),
   abkam:()=>schalte(KAM,"AGENT_ABORT_PROCESS","ABORT"), absol:()=>schalte(solver(),"AGENT_ABORT_PROCESS","ABORT"), abgui:()=>schalte(GUI,"AGENT_ABORT_PROCESS","ABORT"),
   ziel:()=>frage("Ziel anfahren?",`Die Montierung fährt zu ${P().name}, löst ein Bild und zentriert.\nSind Weg und Kabel frei?`,"Montierung bewegen",fahreAn),
-  auf:()=>{const o=offene(),q=plansequenz();frage("Aufnahme starten?",(o.length?"Noch offen:\n"+o.join("\n")+"\n\n":"Alle Schritte sind erledigt.\n\n")+(P().weg==="serie"?`${P().anzahl} Lights zu ${P().zeit} s von ${P().name}${filterJetzt()?`, Filter „${filterJetzt()}“`:""}.`:NSEQ.gewaehltIn(P())?NSEQ.frage(P()):`Sequenz „${P().weg}“. Sie kann die Montierung bewegen.`)+(P().start&&planStart()-Date.now()>3e5?`\n\nGeplant ist der Start erst um ${P().start} Uhr.`:""),o.length?"Trotzdem starten":"Starten",nimmAuf)},
+  auf:()=>{const o=offene(),q=plansequenz();frage("Aufnahme starten?",(o.length?"Noch offen:\n"+o.join("\n")+"\n\n":"Alle Schritte sind erledigt.\n\n")+(P().weg==="serie"?`${P().anzahl} Lights zu ${P().zeit} s von ${P().name}${filterJetzt()?`, Filter „${filterJetzt()}“`:""}.`:NSEQ.frage(P()))+(P().start&&planStart()-Date.now()>3e5?`\n\nGeplant ist der Start erst um ${P().start} Uhr.`:""),o.length?"Trotzdem starten":"Starten",nimmAuf)},
   kalib:KAL.oeffne, maske:()=>MASKE.oeffne("haupt"), guidefokus:()=>MASKE.oeffne("guide"),
   abauf:()=>FLIP.laeuft()?FLIP.stopp():sequenz()?stoppeSequenz():schalte(KAM,"AGENT_ABORT_PROCESS","ABORT")};
 
@@ -369,20 +351,32 @@ function versatzText(){ // „, höchstens 1 px (etwa 6 px im Bild)“
   const v=versatz(),m=v*zahl(GUI,"CCD_LENS_FOV","PIXEL_SCALE_WIDTH")/zahl(KAM,"CCD_LENS_FOV","PIXEL_SCALE_WIDTH");
   return isNaN(v)?"":`, höchstens ${zeigeZahl(v)} px`+(m>0&&isFinite(m)?` (etwa ${komma(m,m<3?1:0)} px im Bild)`:"")}
 /* Formular: nur füllen, solange niemand darin tippt. */
-let schmutzig=false,gefuellt="";
+let schmutzig=false,gefuellt="",objekt=null; // objekt: Angaben eines eingelesenen Ziels, solange das Formular nicht gespeichert ist
+/* Was zum Himmelsobjekt gehört und nicht im Formular steht. Bei anderen Koordinaten gilt es nicht mehr. */
+function objektwerte(ra,dec){const q=[objekt,P()].find(o=>o&&o.ra!==undefined&&abstand(o.ra,o.dec,ra,dec)<.05)||{};return{ziel:q.ziel??null,mag:q.mag??null,groesse:q.groesse||"",notiz:q.notiz||""}}
+/* „Größe 10′ × 6,9′ · 8,4 mag · Opposition 14. Apr.“ */
+const groesseText=g=>String(g||"").replace(/''|"/g,"″").replace(/'/g,"′").replace(/\s*x\s*/g," × ").replace(/(\d)\.(\d)/g,"$1,$2");
+const objektText=z=>[z.groesse&&"Größe "+groesseText(z.groesse),z.mag!=null&&zeigeZahl(z.mag)+" mag","Opposition "+opposition(z.ra,z.dec)].filter(Boolean).map(x=>x.replace(/ /g,"\u00a0")).join(" · ");
+/* Der Tag, an dem das Ziel um Mitternacht (Ortszeit der Sonne) im Süden steht, also am längsten zu sehen ist. RA mit Präzession, sonst fehlt ein halber Tag. */
+const opp_={};
+function opposition(ra,dec){
+  const d=new Date();d.setHours(0,0,0,0);const k=d.getTime()+"|"+ra+"|"+dec;if(opp_[k])return opp_[k];
+  const r=ra+(d.getFullYear()-2000)*(3.075+1.336*Math.sin(ra*15*rad)*Math.tan(Math.max(-80,Math.min(80,dec))*rad))/3600,f=t=>((r-aequator(sonnenlaenge(t),0)[0]-12)%24+36)%24-12; // nimmt jeden Tag um etwa 4 min ab
+  let t=d.getTime();for(let i=0;i<367&&!(f(t)>=0&&f(t)<1&&f(t+864e5)<0);i++)t+=864e5;
+  return opp_[k]=new Date(t+432e5).toLocaleDateString("de-DE",{day:"numeric",month:"short"})}
 function formular(){
   const f=$("#plan"),p=P(),wahl=(el,l,ist)=>{const h=l.map(([v,n])=>`<option value="${sicher(v)}">${sicher(n)}</option>`).join("");if(el._h!==h){const alt=el.value;setze(el,h);el.value=schmutzig?alt:ist;if(el.selectedIndex<0)el.selectedIndex=0}};
-  wahl(f.weg,[["serie","keine, einfache Serie"],[NSEQ.TITEL,"Nachtsequenz aus dem Plan"],...sequenzen().filter(s=>s.titel!==NSEQ.TITEL).map(s=>[s.titel,"Sequenz „"+s.titel+"“"])],p.weg||"serie");
+  wahl(f.weg,[["serie","Ohne Sequenz, nur Lights"],...(NSEQ.gewaehltIn(p)||!p.weg||p.weg==="serie"?[]:[[p.weg,`„${p.weg}“ gibt es nicht`]]),...NSEQ.auswahl()],NSEQ.echt(p.weg)||"serie");
   $("#planablauf").disabled=!plansequenz({...p,weg:f.weg.value});
   const fl=[...new Set([...filterListe().map(([,n])=>n),...(p.filter?[p.filter]:[])])];wahl(f.filter,filterrad()?[["","nicht prüfen"],...fl.map(n=>[n,n])]:[["","kein Rad"]],filterrad()?p.filter||"":"");f.filter.disabled=!filterrad();
   const v=versatz(),key=JSON.stringify([p,isNaN(v)?null:v,f.weg._h,f.filter._h]);
   f.versatz.disabled=isNaN(v)||f.dither.value==="0";if(schmutzig||key===gefuellt||!standDa)return;gefuellt=key;
   const t=v=>v==null?"":String(v).replace(".",",");
   f.elements.name.value=p.name||"";f.ra.value=p.ra===undefined?"":sexa(p.ra,true);f.dec.value=p.dec===undefined?"":sexa(p.dec);f.pa.value=t(p.pa);f.start.value=p.start||"";
-  f.anzahl.value=p.anzahl||60;f.zeit.value=t(p.zeit||120);f.dither.value=p.dither??1;f.versatz.value=f.versatz.dataset.ist=isNaN(v)?"":t(v);f.versatz.disabled=isNaN(v)||f.dither.value==="0";f.weg.value=p.weg||"serie";f.fokusgrad.value=t(p.fokusgrad||NSEQ.GRAD);f.fokusgrad.disabled=!NSEQ.gewaehltIn(p);f.filter.value=filterrad()?p.filter||"":""}
+  f.anzahl.value=p.anzahl||60;f.zeit.value=t(p.zeit||120);f.dither.value=p.dither??1;f.versatz.value=f.versatz.dataset.ist=isNaN(v)?"":t(v);f.versatz.disabled=isNaN(v)||f.dither.value==="0";f.weg.value=NSEQ.echt(p.weg)||"serie";f.fokusgrad.value=t(p.fokusgrad||NSEQ.GRAD);f.fokusgrad.disabled=!NSEQ.mitFokus(p.weg);f.filter.value=filterrad()?p.filter||"":""}
 $("#plan").oninput=()=>{schmutzig=true;$("#formfehler").textContent="";plane()};
 $("#planablauf").onclick=()=>SEQ.oeffne();
-$("#plan").weg.addEventListener("change",e=>{$("#plan").fokusgrad.disabled=e.target.value!==NSEQ.TITEL});
+$("#plan").weg.addEventListener("change",e=>{$("#plan").fokusgrad.disabled=!NSEQ.mitFokus(e.target.value)});
 /* Koordinaten: Einfügen nimmt auch beide zusammen an, beim Verlassen des Feldes steht der Wert wieder in der Schreibweise von Telescopius. */
 for(const[n,max]of[["ra",24],["dec",90]]){
   $("#plan")[n].addEventListener("change",e=>{const v=lies(e.target.value,max);if(!isNaN(v)&&(n==="dec"||v>=0))e.target.value=sexa(n==="ra"?v%24:v,n==="ra")});
@@ -391,9 +385,12 @@ for(const[n,max]of[["ra",24],["dec",90]]){
 function trageEin(z){
   const f=$("#plan"),p=P(),nah=p.ra!==undefined&&abstand(p.ra,p.dec,z.ra,z.dec)<3,name=z.name||(nah?(p.name||"").replace(/ Pane \d+$/,""):"");
   KALPLAN.lights();wechsle(0);f.elements.name.value=(name+(name&&z.teil?" "+z.teil:"")).slice(0,80);f.ra.value=sexa(z.ra,true);f.dec.value=sexa(z.dec);
-  if(z.pa!=null)f.pa.value=String(Math.round((z.pa%360+360)%360*100)/100).replace(".",",");else if(!nah)f.pa.value="";if(!nah)f.start.value="";
-  f.oninput();if(!name){$("#formfehler").textContent="Im Export steht kein Zielname. Bitte noch eintragen.";f.elements.name.focus()}}
-$("#planimport").onclick=()=>ZIEL.oeffne();
+  if(z.pa!=null)f.pa.value=String(Math.round((z.pa%360+360)%360*100)/100).replace(".",",");else if(!nah||z.ziel)f.pa.value="";if(!nah)f.start.value="";
+  // Ein Ziel aus der Zielliste bringt auch mit, wie viel noch fehlt.
+  objekt={ra:z.ra,dec:z.dec,ziel:z.ziel,mag:z.mag,groesse:z.groesse,notiz:z.notiz};for(const n of["anzahl","zeit","fokusgrad"])if(z[n]>0)f[n].value=String(z[n]).replace(".",",");
+  for(const n of["dither","filter","weg"])if(z[n]!=null&&!f[n].disabled&&[...f[n].options].some(o=>o.value===String(z[n])))f[n].value=z[n];
+  f.fokusgrad.disabled=!NSEQ.mitFokus(f.weg.value);f.oninput();if(!name){$("#formfehler").textContent="Im Export steht kein Zielname. Bitte noch eintragen.";f.elements.name.focus()}}
+$("#planimport").onclick=()=>ZIEL.oeffne();$("#planliste").onclick=()=>ZLISTE.oeffne();
 /* Die Konfiguration von INDIGO steht unter „Geräte“, gespeichert wird sie mit dem Plan. */
 function zeigeKonfig(){
   const el=$("#konfig"),da=eig(KON,"AGENT_CONFIG_LOAD");$("#konfigwahl").hidden=!da;if(!da)return;const k=P().konfig||"",l=Object.keys(da.items);
@@ -404,9 +401,9 @@ $("#plan").onsubmit=e=>{e.preventDefault();const f=e.target,z=(n,von,bis,leer)=>
     const ra=lies(f.ra.value,24),dec=lies(f.dec.value,90);if(isNaN(ra)||ra<0)throw Error("Bitte prüfen: RA, zum Beispiel 0 42 44");if(isNaN(dec))throw Error("Bitte prüfen: Dec, zum Beispiel 41 16 08");
     const ist=(e,i)=>{const v=zahl(KAM,e,i);return isNaN(v)?null:v}; // Kamerawerte stehen unter „Geräte“ bei der Kamera
     const alt=P(),nah=(a,b)=>a!==undefined&&Math.abs(a-b)<1/3600; // gerundete Anzeige darf genaue Werte nicht verschlechtern
-    const plan={name:f.elements.name.value.trim()||"Ohne Namen",ra:nah(alt.ra,ra)?alt.ra:ra%24,dec:nah(alt.dec,dec)?alt.dec:dec,pa:z("pa",-360,360,true),start:f.start.value,anzahl:Math.round(z("anzahl",1,9999)),zeit:z("zeit",.001,3600),dither:Number(f.dither.value),temp:alt.temp??null,gain:alt.gain??ist("CCD_GAIN","GAIN"),offset:alt.offset??ist("CCD_OFFSET","OFFSET"),konfig:alt.konfig||"",weg:f.weg.value,fokusgrad:z("fokusgrad",.5,20),filter:filterrad()?f.filter.value:alt.filter||""};
+    const plan={name:f.elements.name.value.trim()||"Ohne Namen",ra:nah(alt.ra,ra)?alt.ra:ra%24,dec:nah(alt.dec,dec)?alt.dec:dec,pa:z("pa",-360,360,true),start:f.start.value,anzahl:Math.round(z("anzahl",1,9999)),zeit:z("zeit",.001,3600),dither:Number(f.dither.value),temp:alt.temp??null,gain:alt.gain??ist("CCD_GAIN","GAIN"),offset:alt.offset??ist("CCD_OFFSET","OFFSET"),konfig:alt.konfig||"",weg:f.weg.value,fokusgrad:z("fokusgrad",.5,20),filter:filterrad()?f.filter.value:alt.filter||"",...objektwerte(ra,dec)};
     const neu=!f.versatz.disabled&&f.versatz.value!==f.versatz.dataset.ist?z("versatz",0,15):null;
-    schmutzig=false;tu(async()=>{await speichere({plan});if(kalSerie())return;await stelleEin();if(neu!==null)await zahlSetzen(GUI,"AGENT_GUIDER_SETTINGS",{DITHERING_MAX_AMOUNT:neu});await NSEQ.legeAb()});
+    schmutzig=false;objekt=null;tu(async()=>{await speichere({plan});if(kalSerie())return;await stelleEin();if(neu!==null)await zahlSetzen(GUI,"AGENT_GUIDER_SETTINGS",{DITHERING_MAX_AMOUNT:neu});await NSEQ.legeAb()});
   }catch(x){$("#formfehler").textContent=x.message}};
 
 /* Wechselt den Schritt, wo der Browser es kann, mit einem weichen Übergang. Über dem Bild wäre er nur unruhig. */
@@ -429,9 +426,9 @@ function zeige(){
   const s=SCHRITTE[schritt],warn=alarme(),al=[...(offen?[]:["Keine Verbindung zu INDIGO ("+HOST+"). Ich versuche es weiter."]),...warn,...(fehler?[fehler]:[])];
   $("#alarm").hidden=!al.length;setze($("#alarm"),al.map(sicher).join("<br>"));
   $("#titel").textContent=(schritt+1)+". "+s.n;$("#text").textContent=s.t;$("#text").hidden=!s.t;
-  $("#plan").hidden=schritt!==0||KALPLAN.an();KALPLAN.zeige();$("#planimport").hidden=schritt!==0||KALPLAN.an();formular();zeigeKonfig();zeigeAblauf();
+  $("#plan").hidden=schritt!==0||KALPLAN.an();KALPLAN.zeige();$("#planimport").hidden=$("#planliste").hidden=schritt!==0||KALPLAN.an();formular();zeigeKonfig();zeigeAblauf();
   setze($("#live"),offen?live():"");
-  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeKontrolle();zeigeWinkel();zeigePolar();zeigeMenue();KAL.zeige();SPEICHER.zeige();GERAETE.zeige();EINST.zeige();STROM.zeige();RADF.zeige();MONT.zeige();NULLEN.zeige();MASKE.zeige();TEST.zeige();SEQ.zeige();FLIP.zeige();
+  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeKontrolle();zeigeWinkel();zeigePolar();zeigeMenue();KAL.zeige();SPEICHER.zeige();GERAETE.zeige();EINST.zeige();ORT.zeige();NSEQ.merke();STROM.zeige();RADF.zeige();MONT.zeige();NULLEN.zeige();MASKE.zeige();TEST.zeige();SEQ.zeige();FLIP.zeige();
   const l=(da?[...s.f(),...(s.mehr?s.mehr():[])]:[]).filter(x=>!warn.includes(x.t)); // steht schon oben
   l.forEach((x,i)=>{FIX[i]=x.fix});
   setze($("#punkte"),l.length||da?l.map((x,i)=>`<li><span class="z ${x.s}">${Zeichen[x.s]}</span><span>${sicher(x.t)}${x.u?`<small>${sicher(x.u)}</small>`:""}</span>${x.fix?`<button data-f="${i}" ${nimmtAuf()&&!x.fix.liest?"disabled":""}>${x.name}</button>`:""}</li>`).join(""):"<li><span></span><span>Lese Werte aus INDIGO …</span></li>");
@@ -459,8 +456,10 @@ parkLink.addEventListener("click",e=>{e.preventDefault();MONT.oeffne()});
 menueLink.find(a=>a.href.includes("?nullen")).addEventListener("click",e=>{e.preventDefault();NULLEN.oeffne()});
 menueLink.find(a=>a.href.includes("?sequenz")).addEventListener("click",e=>{e.preventDefault();SEQ.oeffne()});
 menueLink.find(a=>a.href.includes("?flip")).addEventListener("click",e=>{e.preventDefault();FLIP.oeffne()});
+menueLink.find(a=>a.href.includes("?ort")).addEventListener("click",e=>{e.preventDefault();ORT.oeffne()});
+menueLink.find(a=>a.href.includes("?zugang")).addEventListener("click",e=>{e.preventDefault();ZUGANG.oeffne()});
 neuLink.addEventListener("click",e=>{e.preventDefault();neueSession()});
 const neueSession=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null,nullen:null,genullt:null})});
 function los(){hole().then(()=>{verbinde();setTimeout(plane,1500)});zeige()}
 starteSeite(los);
-if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("fokussieren"))MASKE.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();else if(Q.has("sequenz"))SEQ.oeffne();else if(Q.has("flip"))FLIP.oeffne();else if(Q.has("parken"))MONT.oeffne();else if(Q.has("nullen"))NULLEN.oeffne();else if(Q.has("neu"))neueSession();
+if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("fokussieren"))MASKE.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();else if(Q.has("sequenz"))SEQ.oeffne();else if(Q.has("flip"))FLIP.oeffne();else if(Q.has("parken"))MONT.oeffne();else if(Q.has("nullen"))NULLEN.oeffne();else if(Q.has("ort"))ORT.oeffne();else if(Q.has("zugang"))ZUGANG.oeffne();else if(Q.has("neu"))neueSession();

@@ -1,0 +1,9 @@
+{
+  "geraet": "fokus",
+  "treiber": ["indigo_focuser_asi"],
+  "gruppen": [
+    {"gruppe": "Fahren", "felder": [
+      {"name": "Ton beim Fahren", "eigenschaft": "X_BEEP_ON_MOVE", "auswahl": {"ON": "An", "OFF": "Aus"}}
+    ]}
+  ]
+}

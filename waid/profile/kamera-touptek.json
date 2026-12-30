@@ -1,0 +1,14 @@
+{
+  "geraet": "kamera",
+  "treiber": ["indigo_ccd_touptek", "indigo_ccd_altair", "indigo_ccd_baccam", "indigo_ccd_bresser", "indigo_ccd_mallin", "indigo_ccd_meade", "indigo_ccd_ogma", "indigo_ccd_omegonpro", "indigo_ccd_rising", "indigo_ccd_ssg", "indigo_ccd_svb2"],
+  "gruppen": [
+    {"gruppe": "Aufnahme", "felder": [
+      {"name": "Conversion Gain", "eigenschaft": "X_CCD_CONVERSION_GAIN", "auswahl": {"HCG": "HCG, rauscharm", "LCG": "LCG, Dynamik"}, "nach": "Offset"}
+    ]},
+    {"gruppe": "Gehäuse", "felder": [
+      {"name": "Fensterheizung", "eigenschaft": "X_CCD_HEATER", "wert": "POWER", "stufen": true},
+      {"name": "Lüfter", "eigenschaft": "X_CCD_FAN", "wert": "FAN_SPEED", "stufen": true},
+      {"name": "LED", "eigenschaft": "X_CCD_LED", "auswahl": {"ON": "An", "OFF": "Aus"}}
+    ]}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "geraet": "fokus",
+  "gruppen": [
+    {"gruppe": "Fahren", "erklaerung": "endlagen", "felder": [
+      {"name": "Endlage innen", "eigenschaft": "FOCUSER_LIMITS", "wert": "MIN_POSITION", "einheit": "Schritte", "ganzzahl": true},
+      {"name": "Endlage außen", "eigenschaft": "FOCUSER_LIMITS", "wert": "MAX_POSITION", "einheit": "Schritte", "ganzzahl": true}
+    ]},
+    {"gruppe": "Spiel im Getriebe", "erklaerung": "spiel", "felder": [
+      {"name": "Backlash", "eigenschaft": "AGENT_IMAGER_FOCUS", "wert": "BACKLASH", "einheit": "Schritte", "ganzzahl": true, "bis": 10000},
+      {"name": "Überfahren", "eigenschaft": "AGENT_IMAGER_FOCUS", "wert": "BACKLASH_OVERSHOOT_FACTOR", "einheit": "Faktor"}
+    ]},
+    {"gruppe": "Autofokus", "erklaerung": "kurve", "felder": [
+      {"name": "Schrittweite", "eigenschaft": "AGENT_IMAGER_FOCUS", "wert": "U_CURVE_STEP", "ganzzahl": true},
+      {"name": "Messpunkte", "eigenschaft": "AGENT_IMAGER_FOCUS", "wert": "U_CURVE_SAMPLES", "ganzzahl": true},
+      {"name": "Bilder je Punkt", "eigenschaft": "AGENT_IMAGER_FOCUS", "wert": "STACK", "ganzzahl": true}
+    ]}
+  ]
+}

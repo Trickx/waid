@@ -5,7 +5,7 @@ const $=s=>document.querySelector(s), Q=new URLSearchParams(location.search), PR
 const D=document.documentElement.dataset, HOST=Q.get("indigo")||(D.host||location.hostname)+":"+D.port;
 const KAM="Imager Agent", GUI="Guider Agent", MON="Mount Agent", SKR="Scripting Agent", KON="Configuration Agent";
 const SOLVER=["Platesolver Agent","Astrometry Agent","ASTAP Agent"], AGENTEN=[KAM,GUI,MON,SKR,KON,...SOLVER];
-const GERAET=["INFO","CONNECTION"]; // dazu alles mit AUX_: davon lebt die Powerbox, sie gehört zu keinem Agenten
+const GERAET=["INFO","CONNECTION"]; // dazu alles mit AUX_: davon lebt die Powerbox, sie gehört zu keinem Agenten. Der Rest der Geräte dient nur den „Weiteren Einstellungen“
 const G={}, grenze={}, hoechst={}; let ws, offen=false, geladen=0;
 let S={}, standDa=false;                       // S: Stand der Session, liegt auf dem Server und gilt für alle Geräte
 const log=[];
@@ -23,8 +23,8 @@ function empfange(m){
   for(const k in m){const p=m[k];
     if(k==="message"){melde(typeof p==="string"?p:p&&p.message);continue}
     if(k==="deleteProperty"){if(G[p.device]){if(p.name)delete G[p.device][p.name];else delete G[p.device]}continue}
-    if(!/^(def|set)\w+Vector$/.test(k)||!AGENTEN.includes(p.device)&&!GERAET.includes(p.name)&&!p.name.startsWith("AUX_"))continue;
-    if(p.message)melde(p.message);
+    if(!/^(def|set)\w+Vector$/.test(k))continue;const nah=AGENTEN.includes(p.device)||GERAET.includes(p.name)||p.name.startsWith("AUX_");if(!nah&&/BLOB/.test(k))continue;
+    if(nah&&p.message)melde(p.message);
     const g=G[p.device]||(G[p.device]={}), alt=g[p.name];
     if(k[0]==="s"&&!alt)continue;
     if(k[0]==="d")for(const i of p.items||[])if("min" in i)(grenze[p.device+"/"+p.name]||(grenze[p.device+"/"+p.name]={}))[i.name]=Number(i.min);
@@ -34,9 +34,10 @@ function empfange(m){
     neu.nr++;
     for(const i of p.items||[])if("value" in i||k[0]==="d")neu.items[i.name]=i.value;
     for(const i of p.items||[])if("target" in i)neu.soll[i.name]=Number(i.target);
-    if(k[0]==="d"&&["AGENT_WHEEL_FILTER","CCD_MODE"].includes(p.name))neu.namen=Object.fromEntries((p.items||[]).map(i=>[i.name,String(i.label||"").trim()]));
+    if(k[0]==="d")Object.assign(neu,{art:k.slice(3,-6),label:p.label||"",perm:p.perm||"",regel:p.rule||""}); // so stellt sich die Eigenschaft vor
+    if(k[0]==="d")neu.namen=Object.fromEntries((p.items||[]).map(i=>[i.name,String(i.label||"").trim()]));
     g[p.name]=neu;
-    if(vor)geaendert(p.device,p.name,vor,neu);
+    if(vor&&nah)geaendert(p.device,p.name,vor,neu);
   }
   plane();
 }
@@ -85,7 +86,7 @@ function pruefeVersion(v){
   if(v===version||schmutzig||Date.now()<versionFrage||document.querySelector("dialog[open]")||MONT.arbeitet()||fahrt||paFaehrt||paMisst()||PA.schleife||NULLEN.aktiv())return;
   versionFrage=Date.now()+6e5;
   frage("Neue Version von Waid","Waid wurde aktualisiert. Diese Seite arbeitet noch mit der alten Version.","Neu laden",()=>location.reload())}
-async function hole(){if(PROBE){standDa=true;return}try{const r=await fetch("/session/stand");pruefeVersion(r.headers.get("X-Waid"));if(r.ok){const neu=await r.json();if(speichert)return;S=neu;if(!standDa){standDa=true;bereit()}plane()}}catch(e){}}
+async function hole(){if(PROBE){standDa=true;return}try{const r=await fetch("/session/stand");if(r.status===401){location.href="/anmelden";return}pruefeVersion(r.headers.get("X-Waid"));if(r.ok){const neu=await r.json();if(speichert)return;S=neu;if(!standDa){standDa=true;bereit()}plane()}}catch(e){}}
 const frisch=t=>t&&Date.now()-t<12*36e5, uhr=t=>new Date(t).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
 const P=()=>S.plan||{};
 

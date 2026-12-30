@@ -1,0 +1,9 @@
+{
+  "geraet": "montierung",
+  "treiber": ["indigo_mount_synscan"],
+  "gruppen": [
+    {"gruppe": "Polsucher", "felder": [
+      {"name": "Beleuchtung", "eigenschaft": "X_POLARSCOPE", "wert": "BRIGHTNESS", "einheit": "%", "faktor": 0.39215686274509803}
+    ]}
+  ]
+}

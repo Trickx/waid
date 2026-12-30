@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /* Die langsame Rampe beim Kühlen und Aufwärmen. Dieser Code läuft in INDIGO (ES5), nicht im Browser: Er geht weiter, wenn Waid neu startet oder das iPad schläft.
-   Die Knöpfe und die Nachtsequenz benutzen denselben. Waid erkennt ihn an seinen Meldungen und sieht zu (kuehlung.py), deren Wortlaut muss gleich bleiben.
+   Die Knöpfe und die Sequenzen benutzen denselben. Waid erkennt ihn an seinen Meldungen und sieht zu (kuehlung.py), deren Wortlaut muss gleich bleiben.
    1 °C alle 20 s, ganze Grade, weil manche Kameras nur solche kennen. Kommt der Sensor nicht nach, wartet er, beim Kühlen höchstens 5 min.
    Eine neue Rampe, das Laden einer Konfiguration und das Aufwärmen der Sequenz lösen eine laufende ab. */
 const RAMPE=(()=>{
@@ -39,7 +39,7 @@ function inIndigo(K,art,ziel,TAKT){
   indigo_set_timer(schritt,TAKT);
 }
 const kurz=f=>String(f).replace(/\n\s*/g," ");
-return{TAKT,
+return{TAKT,code:kurz(inIndigo),
   skript:(art,ziel)=>`(${kurz(inIndigo)})("Imager Agent", "${art}", ${Number(ziel)}, ${TAKT});`,
   /* Hält auch die Rampe des Kameraskripts an. Erst das Ziel, dann die Meldung. */
   halt:()=>`waid_rampe = null; if (typeof kamera_rampe !== "undefined") kamera_rampe = null; (function(d) { if (d && d.CCD_TEMPERATURE) indigo_change_number_property("Imager Agent", "CCD_TEMPERATURE", { TEMPERATURE: Math.round(d.CCD_TEMPERATURE.items.TEMPERATURE) }); })(indigo_devices["Imager Agent"]); indigo_send_message("Waid: Rampe angehalten");`}

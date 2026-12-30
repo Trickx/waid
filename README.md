@@ -7,14 +7,16 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Planung:** zeigt Dunkelheit, Höhe des Ziels, Mond und Meridian im Nachtverlauf und schlägt eine Startzeit vor. Ziele kommen auch als Export aus Telescopius
-- **Nachtsequenz:** macht aus dem Plan eine Sequenz für INDIGO, mit Kühlen, Zentrieren, Autofokus, Guiding, Meridian-Flip, Parken und Aufwärmen. Der Sequenz-Viewer zeigt jeden Schritt und den Fortschritt
-- **Geräte:** zeigt alle Geräte auf einen Blick. Die wichtigsten Einstellungen lassen sich direkt ändern, nicht gebrauchte Geräte deaktivieren
+- **Sequenzen:** legt aus zwei Vorlagen Sequenzen in INDIGO an und setzt die Werte aus dem Plan ein, mit Kühlen, Zentrieren, Autofokus, Guiding, Meridian-Flip, Parken und Aufwärmen. Bearbeiten lassen sie sich in INDIGO A1 und in Waid auf die Vorlage zurücksetzen, Waid prüft vor dem Start, ob alles Nötige da ist. Der Sequenz-Viewer zeigt jeden Schritt und den Fortschritt
+- **Geräte:** zeigt alle Geräte auf einen Blick. Die wichtigsten Einstellungen lassen sich direkt ändern, nicht gebrauchte Geräte deaktivieren oder ausblenden. Was der Treiber darüber hinaus anbietet, steht unter „Weitere Einstellungen“. Namen und Reihenfolge der Felder stehen in JSON-Dateien unter `waid/profile`, eine je Geräteart und Hersteller
 - **Fokus:** zeigt die Autofokus-Kurve. „Manuell fokussieren“ misst Bild für Bild die Sterngröße oder den Fehler einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash, auch für die Guiding-Kamera
 - **Polar Alignment:** zeigt nach jedem Bild den Fehler beider Achsen und welche Schraube wohin zu drehen ist
 - **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
 - **Überwachung:** misst Schärfe und Sternzahl jedes Bildes und meldet Störungen auf Wunsch über Pushover
 - **Flip-Test:** probt den Meridian-Flip bei Tag
 - **Speicherziel:** SD-Karte, USB-Stick oder intern, mit sicherem Auswerfen
+- **Ort und Zeit:** vergleicht die Uhren, stellt sie ohne Internet auf Wunsch und wechselt zwischen gespeicherten Orten
+- **Passwortschutz:** lässt sich einschalten, gilt nur für Waid und nicht für INDIGO selbst. Vergessen? `sudo rm /var/lib/waid/zugang.json`
 
 ![Aufnahme mit letztem Bild, Guiding, Montierung, Anlage und Histogramm](docs/bilder/aufnahme.png)
 

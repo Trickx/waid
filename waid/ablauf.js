@@ -73,7 +73,7 @@ const umZeit=t=>Math.abs(t-Date.now())<12e4?"Jetzt":"Um "+uhr(t);
 function entwurf(){
   if(!schmutzig)return P();
   const f=$("#plan"),z=n=>Number(f[n].value.trim().replace(",",".")),ra=lies(f.ra.value,24),dec=lies(f.dec.value,90);
-  return isNaN(ra)||isNaN(dec)?{}:{...P(),name:f.elements.name.value.trim()||"Ohne Namen",ra,dec,pa:f.pa.value.trim()&&isFinite(z("pa"))?z("pa"):null,weg:f.weg.value,fokusgrad:z("fokusgrad"),filter:filterrad()?f.filter.value:P().filter,anzahl:z("anzahl"),zeit:z("zeit"),dither:Number(f.dither.value),start:f.start.value}}
+  return isNaN(ra)||isNaN(dec)?{}:{...P(),...objektwerte(ra,dec),name:f.elements.name.value.trim()||"Ohne Namen",ra,dec,pa:f.pa.value.trim()&&isFinite(z("pa"))?z("pa"):null,weg:f.weg.value,fokusgrad:z("fokusgrad"),filter:filterrad()?f.filter.value:P().filter,anzahl:z("anzahl"),zeit:z("zeit"),dither:Number(f.dither.value),start:f.start.value}}
 function zeigeAblauf(){
   const el=$("#ablauf"),p=entwurf();el.hidden=schritt!==0||!offen||KALPLAN.an();if(el.hidden)return;
   const o=ablauf(p),leer=o?"":p.ra===undefined?"Erscheint, sobald ein Ziel eingetragen ist":isNaN(hoehe(p.ra,p.dec,Date.now()))?"Dafür fehlt der Standort im Mount Agent von INDIGO":"Bitte Anzahl und Belichtung prüfen";
@@ -96,7 +96,7 @@ function zeigeAblauf(){
   setze($("#ablaufzeit"),s+`<span class="letzt">${uhr(bis)}</span>`);
   $("#ablaufwerte").textContent="Lights "+zeit+(noch>6e4?", danach noch "+dauer(noch/1e3)+" belichtbar":"");
   const hinweis=o.stufe==="zuviel"?(f?dauer(o.fehlt/1e3)+" davon unter 30° oder nicht dunkel.":"Das Ziel steht in dieser Nacht nicht über 30°."):o.stufe==="gelb"?"Endet knapp, Dithern und Fokussieren kosten zusätzlich Zeit.":"";
-  setze($("#ablauftext"),`<u>${nachtText(n)} · Standort ${ortText()}</u>`+(hinweis?`<b class="${o.stufe}">${hinweis}</b> `:"")+(o.laeuft?"":`<i class="ruest"></i>Rüstzeit ab ${uhr(ruest)} · `)+ueber30(p,n)+(o.gut.length?` · <i class="gut"></i>Belichtbar ${o.gut.map(([a,b])=>uhr(a)+" bis "+uhr(b)).join(" und ")} (${dauer(o.gut.reduce((s,[a,b])=>s+b-a,0)/1e3)})`:""))}
+  setze($("#ablauftext"),`<u>${nachtText(n)} · ${ORT.name()?"":"Standort "}<a role="button" tabindex="0" data-ortauf>${ORT.name()?sicher(ORT.name())+", ":""}${ortText()}</a></u>`+(hinweis?`<b class="${o.stufe}">${hinweis}</b> `:"")+(o.laeuft?"":`<i class="ruest"></i>Rüstzeit ab ${uhr(ruest)} · `)+ueber30(p,n)+(o.gut.length?` · <i class="gut"></i>Belichtbar ${o.gut.map(([a,b])=>uhr(a)+" bis "+uhr(b)).join(" und ")} (${dauer(o.gut.reduce((s,[a,b])=>s+b-a,0)/1e3)})`:""))}
 /* Womit gerechnet wird: „28./29.12., astronomische Nacht 18:20 bis 06:23 (Sonne unter −18°)“ und der Standort aus INDIGO. */
 function nachtText(n){const a=new Date(n.a),b=new Date(n.b),m=a.getMonth()+1,k=b.getMonth()+1;
   return`${a.getDate()}.${m===k?"":m+"."}/${b.getDate()}.${k}., ${n.name[0].toLowerCase()+n.name.slice(1)} ${uhr(n.von)} bis ${uhr(n.bis)} (Sonne unter −${-n.grad}°)`}
@@ -107,9 +107,11 @@ function ueber30(p,n){
   if(l.length===1&&l[0][0]===n.a&&l[0][1]===n.b)return"immer über 30°";
   return"Über 30° "+l.map(([a,b])=>a===n.a?"bis "+uhr(b):b===n.b?"ab "+uhr(a):uhr(a)+" bis "+uhr(b)).join(" und ")}
 /* Werte unter dem Zeiger: „Alt 72° · Az 241° (WSW) · 84° zum Mond · 20:05“. Steht das Ziel tief, rückt das Feld nach oben, damit es den Punkt nicht verdeckt. */
+function zeigerTeile(p,t){const az=azimut(p.ra,p.dec,t);
+  return[`Alt ${komma(hoehe(p.ra,p.dec,t),0)}°`,`Az ${Math.round(az)%360}° (${WINDE[Math.round(az/22.5)%16]})`,mond(t).h>0?`${komma(mondAbstand(p,t),0)}° zum Mond`:"kein Mond",uhr(t)]}
 function zeigerFeld(p,t){
-  const h=hoehe(p.ra,p.dec,t),az=azimut(p.ra,p.dec,t),x=(ablaufZeiger*100).toFixed(2);
-  return`<q class="${h<45?"oben":""}" style="left:${x}%;transform:translateX(-${x}%)">Alt ${komma(h,0)}° · Az ${Math.round(az)%360}° (${WINDE[Math.round(az/22.5)%16]}) · ${mond(t).h>0?`${komma(mondAbstand(p,t),0)}° zum Mond`:"kein Mond"} · ${uhr(t)}</q>`}
+  const h=hoehe(p.ra,p.dec,t),x=(ablaufZeiger*100).toFixed(2);
+  return`<q class="${h<45?"oben":""}" style="left:${x}%;transform:translateX(-${x}%)">${zeigerTeile(p,t).join(" · ")}</q>`}
 const WINDE="N NNO NO ONO O OSO SO SSO S SSW SW WSW W WNW NW NNW".split(" ");
 /* Azimut des Ziels in Grad von Nord über Ost, aus dem Stundenwinkel. */
 function azimut(ra,dec,t){
@@ -120,11 +122,11 @@ function himmel(n,roh){
   const ab=[],auf=[];
   for(const[g,f]of[[4,"tag"],[-.8,"abend"],[-6,"daemm"],[-12,"blau"],[-18,"nacht"]]){const x=zeitraeume(t=>g-sonnenhoehe(t),n.a,n.b)[0];if(!x)break;ab.push(`var(--h-${f}) ${roh(x[0]).toFixed(2)}%`);auf.unshift(`var(--h-${f}) ${roh(x[1]).toFixed(2)}%`)}
   return`<b class="himmel" style="background:linear-gradient(90deg,${[...ab,...auf].join(",")})"></b>`}
-/* Höhe des Ziels von 0° bis 90° über dem Streifen, mit Linien bei 30° und 60°. Dahinter der Mond, je voller, desto heller. */
+/* Höhe des Ziels von 0° bis 90° über dem Streifen, mit Linien bei 30° und 60°. Dahinter der Mond, je voller, desto heller. Ohne el fehlt seine Beschriftung. */
 function hoehenkurve(p,von,bis,lage,mer,el,gut){
   const N=72,um=i=>von+(bis-von)*i/N,werte=f=>Array.from({length:N+1},(_,i)=>f(um(i))),ziel=werte(t=>hoehe(p.ra,p.dec,t)),mo=werte(t=>mond(t).h);
   const linie=l=>l.map((h,i)=>(i?"L":"M")+(i/.72).toFixed(2)+" "+(90-Math.max(-5,h)).toFixed(1)).join(""),m=linie(mo),nah=lage.stoert?" nah":"";
-  return`<svg viewBox="0 0 100 90" preserveAspectRatio="none" role="img" aria-label="Höhe von Ziel und Mond über dem Horizont während der Nacht"><path class="mondflaeche${nah}" style="fill-opacity:${(.06+.3*lage.hell).toFixed(2)}" d="${m}L100 95L0 95Z"/><path class="mond${nah}" d="${m}"/><path class="gitter" d="M0 30H100"/><path class="gitter grenze" d="M0 60H100"/>${gut.map(([a,b])=>belichtbar(p,von,bis,a,b)).join("")}<path class="hoehe" d="${linie(ziel)}"/></svg><em style="--h:60">60°</em><em style="--h:30">30°</em>`+mondText(p,lage,ziel,mo,um,mer,el,nah)}
+  return`<svg viewBox="0 0 100 90" preserveAspectRatio="none" role="img" aria-label="Höhe von Ziel und Mond über dem Horizont während der Nacht"><path class="mondflaeche${nah}" style="fill-opacity:${(.06+.3*lage.hell).toFixed(2)}" d="${m}L100 95L0 95Z"/><path class="mond${nah}" d="${m}"/><path class="gitter" d="M0 30H100"/><path class="gitter grenze" d="M0 60H100"/>${gut.map(([a,b])=>belichtbar(p,von,bis,a,b)).join("")}<path class="hoehe" d="${linie(ziel)}"/></svg><em style="--h:60">60°</em><em style="--h:30">30°</em>`+(el?mondText(p,lage,ziel,mo,um,mer,el,nah):"")}
 /* Fläche unter der Kurve, solange es dunkel ist und das Ziel über 30° steht. */
 function belichtbar(p,von,bis,a,b){
   const x=t=>((t-von)/(bis-von)*100).toFixed(2);let d=`M${x(a)} 90`;

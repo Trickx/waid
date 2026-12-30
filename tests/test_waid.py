@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Prüft die Seite gegen einen nachgebauten INDIGO-Server. Aufruf: python3 tests/test_waid.py [--demo]"""
-import array, contextlib, io, json, os, re, socket, socketserver, struct, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
+import array, contextlib, io, json, os, re, shutil, socket, socketserver, struct, subprocess, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
 os.environ["STATE_DIRECTORY"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "waid"))
 import helligkeit
 import server
 import telescopius as z
+import zielliste
+zielliste.KARTEN = []  # die Tests brauchen kein Internet
 
-SEQ = ('var sequence = new Sequence("#SEQUENCE Nacht");\nsequence.load_config("Aufnahmen");\n'
+SEQ = ('var sequence = new Sequence("#SEQUENCE Waid Nacht");\nsequence.load_config("Aufnahmen");\n'
        'sequence.set_object_name("alt \\" x");\n//sequence.precise_goto(5, 1.5, 2);\nsequence.slew(1.5, 2);\n'
        'sequence.precise_goto(5, 1.5, 2);\nsequence.set_file_template("%o_Ü");\nsequence.start();\n')
-ZWEI = 'var sequence = new Sequence("#SEQUENCE Zwei");\nsequence.set_object_name("A");\nsequence.slew(1, -2.5);\nsequence.slew(3, 4);\nsequence.start();\n'
+ZWEI = 'var sequence = new Sequence("#SEQUENCE Waid Zwei");\nsequence.set_object_name("A");\nsequence.slew(1, -2.5);\nsequence.slew(3, 4);\nsequence.start();\n'
 
 # Vorlage für die ganze Nacht mit abweichenden Platzhaltern in Warten und Anfahren
-NACHT = ('var sequence = new Sequence("#SEQUENCE Lang");\nsequence.set_object_name("ZIEL");\n'
+NACHT = ('var sequence = new Sequence("#SEQUENCE Waid Lang");\nsequence.set_object_name("ZIEL");\n'
          '//sequence.wait_until_target_altitude_above(30, 0, -90);\nsequence.wait_until_target_altitude_above(30, 0, -90);\n'
          'sequence.precise_goto(5, 0, 90);\nsequence.start_guiding();\nsequence.repeat(20, function() {\n'
          '\tsequence.break_if_target_altitude_below(25, 0, -90);\n\tsequence.capture_batch(10, 120);\n});\nsequence.start();\n')
@@ -21,8 +23,8 @@ NACHT = ('var sequence = new Sequence("#SEQUENCE Lang");\nsequence.set_object_na
 def frisch():
     S, P = z.SCRIPTING, "Platesolver Agent"
     return {(S, "AGENT_SCRIPTING_ADD_SCRIPT"): ["Text", "Ok", {"NAME": "", "SCRIPT": ""}],
-            (S, "AGENT_SCRIPTING_SCRIPT_0"): ["Text", "Ok", {"NAME": "#SEQUENCE Nacht", "SCRIPT": SEQ}],
-            (S, "AGENT_SCRIPTING_SCRIPT_1"): ["Text", "Ok", {"NAME": "#SEQUENCE Zwei", "SCRIPT": ZWEI}],
+            (S, "AGENT_SCRIPTING_SCRIPT_0"): ["Text", "Ok", {"NAME": "#SEQUENCE Waid Nacht", "SCRIPT": SEQ}],
+            (S, "AGENT_SCRIPTING_SCRIPT_1"): ["Text", "Ok", {"NAME": "#SEQUENCE Waid Zwei", "SCRIPT": ZWEI}],
             (S, "AGENT_SCRIPTING_SCRIPT_2"): ["Text", "Ok", {"NAME": "Kamera", "SCRIPT": "slew(1, 2);" + "ä" * 90000}],
             (P, z.ZIEL_EIGENSCHAFT): ["Number", "Ok", {"RA": 0, "DEC": 0}],
             (P, "AGENT_START_PROCESS"): ["Switch", "Ok", {"PRECISE_GOTO": False}],
@@ -55,6 +57,8 @@ class Falsch(socketserver.StreamRequestHandler):
             try: zeile = self.rfile.readline()
             except OSError: return  # wie INDIGO: zu lange still, also getrennt
             if not zeile: return
+            if isinstance(zeile, bytes): zeile = zeile.decode()
+            zeile = re.sub(r"\\u([0-9a-f]{4})", r"u\1", zeile)  # so macht es INDIGO: \u00f6 wird nicht zu ö
             (art, v), = json.loads(zeile).items()
             if art == "getProperties":
                 if v.get("name") == "CCD_TEMPERATURE" and Kamera.da: Kamera.folge()
@@ -109,7 +113,7 @@ class T(unittest.TestCase):
     def test_anzeigen_schreibt_nichts(self):
         c, t = self.seite(); self.assertEqual(c, 200); self.assertEqual(geschrieben, [])
         self.assertIn('id="zielfenster"', t); l = self.lage(); self.assertEqual((l["sperre"], l["datei"]), (None, "M_31"))
-        self.assertIn(("Nacht", 1), [(x["titel"], x["nr"]) for x in l["stellen"]]); self.assertIn((2, 2), [(x["nr"], x["anzahl"]) for x in l["stellen"]])
+        self.assertIn(("Waid Nacht", 1), [(x["titel"], x["nr"]) for x in l["stellen"]]); self.assertIn((2, 2), [(x["nr"], x["anzahl"]) for x in l["stellen"]])
         self.assertNotIn("Kamera", [x["titel"] for x in l["stellen"]]); self.assertEqual(geschrieben, [])
         with self.assertRaises(urllib.error.HTTPError) as f: urllib.request.build_opener(Bleib).open(BASIS + "/telescopius/ziel?" + urllib.parse.urlencode({**M31, "name": "M 31 & <b>"}))
         self.assertEqual((f.exception.code, f.exception.headers["Location"]), (302, "/?telescopius=&name=M+31+%26+%3Cb%3E&ra=0.7123&dec=41.26875&pa=35.0"))
@@ -118,7 +122,7 @@ class T(unittest.TestCase):
         neu = welt[(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_0")][2]
         self.assertEqual(neu["SCRIPT"], SEQ.replace('\nsequence.slew(1.5, 2)', '\nsequence.slew(0.7123, 41.26875)')
             .replace('\nsequence.precise_goto(5, 1.5, 2)', '\nsequence.precise_goto(5, 0.7123, 41.26875)').replace('"alt \\" x"', '"M_31"'))
-        self.assertEqual(neu["NAME"], "#SEQUENCE Nacht")
+        self.assertEqual(neu["NAME"], "#SEQUENCE Waid Nacht")
         self.assertEqual(welt[("Platesolver Agent", z.ZIEL_EIGENSCHAFT)][2], {"RA": .7123, "DEC": 41.26875})
         self.assertEqual(set(geschrieben), {(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_0"), ("Platesolver Agent", z.ZIEL_EIGENSCHAFT)})
         self.assertIn(SEQ, [open(os.path.join(z.SICHERUNG, f)).read() for f in os.listdir(z.SICHERUNG)])
@@ -131,10 +135,10 @@ class T(unittest.TestCase):
         fertig = (NACHT.replace("\nsequence.wait_until_target_altitude_above(30, 0, -90)", "\nsequence.wait_until_target_altitude_above(30, 0.7123, 41.26875)")
                   .replace("(25, 0, -90)", "(25, 0.7123, 41.26875)").replace("(5, 0, 90)", "(5, 0.7123, 41.26875)").replace('"ZIEL"', '"M_31"'))
         for extra, plan, dith in (({}, 1, None), ({"dithern": "1"}, 1, "1.5, 40, 0"), ({"dithern": "1"}, 3, "1.5, 40, 2")):
-            welt.clear(); welt.update(frisch()); welt[k] = ["Text", "Ok", {"NAME": "#SEQUENCE Lang", "SCRIPT": NACHT}]
+            welt.clear(); welt.update(frisch()); welt[k] = ["Text", "Ok", {"NAME": "#SEQUENCE Waid Lang", "SCRIPT": NACHT}]
             welt[g] = ["Number", "Ok", {"DITHERING_MAX_AMOUNT": 1.5, "DITHERING_SETTLE_TIME_LIMIT": 40}]
             self.stand(json.dumps({"plan": {"dither": plan}})); geschrieben.clear()
-            l = self.lage(); x = next(x for x in l["stellen"] if x["titel"] == "Lang"); self.assertEqual((l["dither"], x["dithern"], x["hoehe"]), (plan, True, True))
+            l = self.lage(); x = next(x for x in l["stellen"] if x["titel"] == "Waid Lang"); self.assertEqual((l["dither"], x["dithern"], x["hoehe"]), (plan, True, True))
             c, t = ruf("/telescopius/uebernehmen", {**d, **extra}); self.assertEqual(c, 200, t)
             soll = fertig.replace("\nsequence.precise_goto", f"\nsequence.enable_dithering({dith});\nsequence.precise_goto") if dith else fertig
             self.assertEqual(welt[k][2]["SCRIPT"], soll); self.assertNotIn(g, geschrieben)
@@ -193,7 +197,7 @@ class T(unittest.TestCase):
         self.assertEqual(self.stand('{"plan": null, "pa": {"fehler": 2}, "afzeit": 4, "testzeit": 0}'), 200)
         self.assertEqual(self.stand('{"afzeit": null, "testzeit": null, "haken": {"1": 5}}'), 200)
         self.assertEqual(self.stand(), {"pa": {"fehler": 2}, "haken": {"1": 5}})
-        for d in ('{"x": 1}', '{"plan": 3}', '[1]', 'kaputt', '{"plan": {"name": "' + "x" * 20000 + '"}}'): self.assertEqual(self.stand(d), 400, d[:20])
+        for d in ('{"x": 1}', '{"plan": 3}', '[1]', 'kaputt', '{"plan": {"name": "' + "x" * 70000 + '"}}'): self.assertEqual(self.stand(d), 400, d[:20])
         self.assertEqual(self.stand('{"pa": null}', Origin="https://boese.example"), 403)
         self.assertEqual(self.stand(), {"pa": {"fehler": 2}, "haken": {"1": 5}}); self.assertEqual(geschrieben, [])
     def test_bildwerte(self):
@@ -414,6 +418,8 @@ class T(unittest.TestCase):
         self.stand('{"plan": {"anzahl": 30, "zeit": 180, "gain": 100}}')
         self.assertIn("Plan der Session", ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"})[1])
         p = self.stand()["plan"]; self.assertEqual((p["name"], p["ra"], p["dec"], p["pa"], p["anzahl"], p["zeit"], p["gain"], p["weg"]), ("M 31", .7123, 41.26875, 35, 30, 180, 100, "serie"))
+        self.stand(json.dumps({"plan": {**p, "mag": 3.4, "ziel": "a"}})); ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"}); self.assertEqual(self.stand()["plan"]["mag"], 3.4)
+        ruf("/telescopius/uebernehmen", {**M31, "ra": "5", "wahl": "nur-solver"}); self.assertEqual([self.stand()["plan"][k] for k in ("mag", "ziel")], [None, None]); ruf("/telescopius/uebernehmen", {**M31, "wahl": "nur-solver"})  # Angaben des alten Ziels
         ruf("/telescopius/uebernehmen", {**M31, "ra": "99", "wahl": "nur-solver"}); self.assertEqual(self.stand()["plan"]["ra"], .7123)
     def test_namen_nur_einmal(self):
         """Alle Skripte der Session teilen sich einen Namensraum: Ein doppelter Funktionsname überschreibt den ersten ohne Meldung."""
@@ -431,11 +437,22 @@ class T(unittest.TestCase):
         t = ruf("/")[1]; plan = t[t.index('<form id="plan"'):t.index("</form>")]
         for n in ("temp", "gain", "offset"): self.assertNotIn(f'name="{n}"', plan)  # stehen bei der Kamera unter „Geräte“
         self.assertIn("kein Rad", ruf("/session.js")[1]); self.assertIn("belichtbar", ruf("/ablauf.js")[1]); self.assertNotIn("Nacht übrig", ruf("/ablauf.js")[1]); self.assertIn('id="planablauf"', plan)
-        for x in ("function nachtText", "function zeigerFeld", "function azimut", "function ortText", "Standort ${ortText()}"): self.assertIn(x, ruf("/ablauf.js")[1])
+        for x in ("function nachtText", "function zeigerFeld", "function azimut", "function ortText", "${ortText()}"): self.assertIn(x, ruf("/ablauf.js")[1])
         self.assertNotIn("konfig", plan); self.assertIn('id="konfig"', t[t.index('<div id="geraete"'):]); self.assertIn('id="planimport"', t)
         for pfad, art in (("/ziel.js", "function leseExport"), ("/session.js", "function trageEin"), ("/session.js", "function paar"), ("/gemeinsam.js", "function standort"), ("/ablauf.js", "himmel("), ("/kuehlung.js", "leistung"), ("/session.js", "const KALPLAN")): self.assertIn(art, ruf(pfad)[1], art)
         t = ruf("/nachtsequenz.js")[1]; p = t[t.index("function pruefe(c,p)"):t.index("function pruefeGeraete")]
         self.assertIn("planGrund(p)", p); self.assertNotIn("=grund(p)", p); self.assertNotIn("eine andere Fassung", t)  # fehlende Geräte meldet erst der nächste Schritt
+    def test_sequenzen(self):
+        """Vorlagen, Einsetzen der Planwerte und Prüfung laufen in tests/sequenz.js, dazu braucht es Node.js."""
+        w = dict(welt)
+        try:  # Sequenzen ohne „Waid“ im Namen bleiben unberührt
+            welt[z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_0"] = ["Text", "Ok", {"NAME": "#SEQUENCE Nacht", "SCRIPT": SEQ}]
+            self.assertNotIn("Nacht", [x["titel"] for x in z.ziel_daten("M31")["stellen"]])
+        finally: welt.clear(); welt.update(w)
+        self.assertEqual(self.stand('{"sequenzen": {"Waid Nacht": "' + "x" * 20000 + '"}}'), 200); self.assertEqual(self.stand('{"sequenzen": null}'), 200)
+        if not shutil.which("node"): self.skipTest("Node.js fehlt")
+        r = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "sequenz.js")], capture_output=True, text=True, timeout=60); self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok"), r.stderr[-2000:])
+        r = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ort.js")], capture_output=True, text=True, timeout=60); self.assertEqual((r.returncode, r.stdout), (0, "ok\n"), r.stderr[-500:])
     def test_kalibrierung(self):
         for pfad, art in (("/menue.js", "/?kalibrierung"), ("/kalibrierung", "kalibrierung.js"), ("/kalibrierung.js", "PREVIEW_1"), ("/gemeinsam.js", "function pruefKamera"), ("/gemeinsam.js", "AGENT_WHEEL_FILTER"), ("/kalibrierung", 'name="filter"'), ("/session", 'name="filter"'), ("/app.css", ".liste")): self.assertIn(art, ruf(pfad)[1])
         self.assertEqual(self.stand('{"kal": {"COUNT": 1}, "kalwahl": {}, "bilder": {}, "flats": {"D1": {"zeit": 1.5}}}'), 200)
@@ -643,6 +660,69 @@ class T(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", "-B", B.__file__, "/etc/passwd"], capture_output=True); self.assertEqual(r.returncode, 1); self.assertIn("kein lesbares Bild", r.stderr.decode())
         self.assertIn("bilder", json.loads(ruf("/bildkontrolle")[1])); self.assertIn('id="kontrollfeld"', ruf("/session")[1]); self.assertEqual(ruf("/bildkontrolle.js")[0], 200)
 
+    def test_zielliste(self):
+        """Ziele ablegen, Lights zählen, Karte einmal holen, eigenes Bild malen."""
+        import http.server, random, zlib
+        alt, z.SICHERUNG = (z.SICHERUNG, zielliste.LISTE), tempfile.mkdtemp(); L = zielliste.LISTE = zielliste.Liste()
+        def stand(): return json.loads(ruf("/ziele")[1])["ziele"]
+        def post(**d): c, t = ruf_json("/ziele", d); return c, (json.loads(t) if c in (200, 409) else None)
+        try:
+            self.assertEqual(stand(), [])
+            m51, m31 = {"name": "M 51", "ra": 13.498, "dec": 47.2, "pa": None, "anzahl": 60, "zeit": 180, "filter": "Ha"}, {"name": " M 31\n", "ra": .7123, "dec": 41.27}
+            c, d = post(was="neu", ziele=[m51, m31]); self.assertEqual((c, d["neu"], d["ergaenzt"]), (200, 2, 0)); self.assertEqual((c, d["neu"], d["ziele"][1]["name"], d["ziele"][1]["anzahl"], d["ziele"][0]["karte"]), (200, 2, "M 31", 60, 0))
+            self.assertEqual(post(was="neu", ziele=[{**m51, "ra": 13.4981}, {**m51, "filter": "OIII"}])[1]["neu"], 1)  # dasselbe Ziel nur mit anderem Filter noch einmal
+            for x in ([], [{"name": "x"}], [{**m51, "ra": 25}], [{**m51, "dec": "1"}], [{**m51, "zeit": 0}], [{**m51, "anzahl": -1}], "x", [1]): self.assertEqual(post(was="neu", ziele=x)[0], 400, x)
+            self.assertEqual(len(stand()), 3); a = stand()[0]; self.assertNotIn("fremd", a)
+            c, d = post(was="aendern", id=a["id"], ziel={"fertig": 34, "pa": 12.5, "ra": 1, "id": "../x"}); b = d["ziele"][0]; self.assertEqual((b["fertig"], b["pa"], b["ra"], b["id"]), (34, 12.5, 13.498, a["id"]))
+            self.assertEqual(post(was="aendern", id="gibtsnicht", ziel={})[0], 409); self.assertEqual(post(was="quatsch", id=a["id"])[0], 400); self.assertEqual(ruf_json("/ziele", {"was": "weg", "id": a["id"]}, Origin="http://boese.example")[0], 403)
+            # Ein neuer Import ergänzt Größe, Helligkeit und Notizen, überschreibt aber nichts
+            d = post(was="neu", ziele=[{**m31, "mag": 3.4, "groesse": "178' x 63'", "notiz": "eins\r\nzwei\x07", "pa": 35, "name": "Andromeda"}])[1]; b = d["ziele"][1]
+            self.assertEqual((d["neu"], d["ergaenzt"], b["name"], b["mag"], b["groesse"], b["notiz"], b["pa"]), (0, 1, "M 31", 3.4, "178' x 63'", "eins\nzwei", 35))
+            self.assertEqual(post(was="neu", ziele=[{**m31, "mag": 9, "notiz": "neu"}])[1]["ergaenzt"], 0); self.assertEqual(stand()[1]["notiz"], "eins\nzwei"); self.assertEqual(post(was="aendern", id=b["id"], ziel={"mag": None, "notiz": ""})[1]["ziele"][1]["mag"], None)
+            self.assertEqual(post(was="aendern", id=b["id"], ziel={"mag": -26.7, "notiz": "x" * 5000})[1]["ziele"][1]["mag"], -26.7); self.assertEqual(len(stand()[1]["notiz"]), 1000)
+            # Zählen: Belichtung und Richtung müssen zum Plan passen
+            plan = {**m51, "ziel": a["id"]}; ort = (13.52, 47.1); pfad = "/blob/0x1.fits"
+            self.assertTrue(L.zaehle(pfad, 180, ort, plan)); self.assertEqual((stand()[0]["fertig"], L.auftrag), (35, (pfad, a["id"])))
+            for zeit, o, p in ((5, ort, plan), (180, (2, 89), plan), (180, (None, None), plan), (None, ort, plan), (180, ort, None), (180, ort, {"name": "leer"})): self.assertFalse(L.zaehle(pfad, zeit, o, p))
+            self.assertEqual(stand()[0]["fertig"], 35)
+            L.zaehle(pfad, 180, ort, {**m51, "filter": "OIII", "ziel": None}); self.assertEqual([x["fertig"] for x in stand()], [35, 0, 1])
+            L.zaehle(pfad, 120, (5.6, -5.4), {"name": "M 42", "ra": 5.588, "dec": -5.39, "pa": 3, "zeit": 120, "anzahl": 20, "ziel": a["id"], "gain": 100, "fokusgrad": None}); n = stand()[-1]  # neu mit dem ersten Light
+            self.assertEqual((len(stand()), n["name"], n["fertig"], n["anzahl"], n["pa"], "gain" in n), (4, "M 42", 1, 20, 3, False))
+            # Über die Beobachtung der Aufnahme
+            import bildkontrolle as B; k = B.Kontrolle(); K = "Imager Agent"; hier = []; k.bei_light = lambda *a: hier.append(a); I = lambda state="Ok", **i: {"state": state, "items": i}  # noqa: E731
+            w = {B.START: I("Busy", EXPOSURE=True), (K, "CCD_FRAME_TYPE"): I(LIGHT=True), (K, "AGENT_IMAGER_BATCH"): I(EXPOSURE=180), B.ORT: I(RA=13.5, DEC=47)}
+            for s in ("Busy", "Ok", "Ok"): w[B.BILD] = I(s, IMAGE=pfad); k.ereignis(w, B.BILD, 100.0)
+            self.assertEqual(hier, [(pfad, 180.0, (13.5, 47.0))])
+            # Karte: einmal holen, bei Störung warten
+            fragen, antwort = [], [b"\xff\xd8\xffkarte"]
+            class Himmel(http.server.BaseHTTPRequestHandler):
+                def do_GET(s): fragen.append(urllib.parse.parse_qs(urllib.parse.urlsplit(s.path).query)); s.send_response(200); s.end_headers(); s.wfile.write(antwort[0])
+                def log_message(s, *a): pass
+            srv = Srv(("127.0.0.1", 0), Himmel); threading.Thread(target=srv.serve_forever, daemon=True).start(); zielliste.KARTEN = [f"http://127.0.0.1:{srv.server_address[1]}/"]
+            try:
+                L.hole_karten(1.5).join(10); self.assertEqual(len(fragen), 4); self.assertEqual((fragen[0]["ra"], fragen[0]["dec"], fragen[0]["fov"]), (["202.47"], ["47.2"], ["1.5"])); self.assertNotIn("name", fragen[0])
+                L.hole_karten().join(10); self.assertEqual(len(fragen), 4); self.assertTrue(all(x["karte"] for x in stand())); self.assertEqual(ruf(f"/ziele/bild?id={a['id']}&art=bild")[0], 404)
+                with urllib.request.urlopen(f"{BASIS}/ziele/bild?id={a['id']}&art=karte") as r: self.assertEqual((r.read(), r.headers["Content-Type"]), (antwort[0], "image/jpeg"))
+                for x in ("../session", "", "0" * 12): self.assertEqual(ruf(f"/ziele/bild?id={x}&art=karte")[0], 404)
+                antwort[0] = b"<html>"; post(was="weg", id=a["id"]); self.assertFalse(os.path.exists(z.SICHERUNG + f"/ziel-{a['id']}.jpg")); L.nimm([{"ra": 1, "dec": 2}]); L.hole_karten().join(10); self.assertTrue(json.loads(ruf("/ziele")[1])["ohnenetz"]); self.assertIsNone(L.hole_karten())
+            finally: zielliste.KARTEN = []; srv.shutdown(); srv.server_close()
+            # Eigenes Bild: Farbe bleibt, der Himmel ist neutral
+            zufall = random.Random(2); b_, h_ = 900, 600
+            def pixel(x, y): f = (x % 2) + (y % 2); return int(zufall.gauss((900, 1400, 1100)[f], 15) + (6000 if f == 0 and (x - 600) ** 2 + (y - 300) ** 2 < 3600 else 0))
+            roh = b"RAW2" + struct.pack("<II", b_, h_) + struct.pack(f"<{b_ * h_}H", *(pixel(x, y) for y in range(h_) for x in range(b_))) + b"SIMPLE=T;BAYERPAT='RGGB'"
+            p = zielliste.kleinbild(roh); self.assertEqual(p[:8], b"\x89PNG\r\n\x1a\n"); b, h = struct.unpack(">II", p[16:24]); self.assertEqual((b, h), (448, 298)); i = p.index(b"IDAT"); d = zlib.decompress(p[i + 4:i + 4 + struct.unpack(">I", p[i - 4:i])[0]])
+            punkt = lambda x, y: d[y * (b * 3 + 1) + 1 + x * 3:][:3]  # noqa: E731
+            rot = punkt(298, 149); self.assertGreater(rot[0], 200); self.assertLess(max(rot[1:]), 110); grau = [sum(punkt(x, 40)[f] for x in range(20, 200)) / 180 for f in range(3)]; self.assertLess(max(grau) - min(grau), 12); self.assertTrue(20 < grau[0] < 70, grau)
+            with self.assertRaises(z.Fehler): zielliste.kleinbild(b"nichts")
+            # Eine beschädigte Datei wird beiseitegelegt, nicht überschrieben
+            with open(z.SICHERUNG + "/ziele.json", "w") as f: f.write("[kaputt")
+            self.assertEqual(stand(), []); self.assertTrue(os.path.exists(z.SICHERUNG + "/ziele.kaputt.json"))
+        finally: z.SICHERUNG, zielliste.LISTE = alt
+        t = ruf("/")[1]
+        for i in ("planliste", "listenfenster", "listenziele", "listenfolge"): self.assertEqual(t.count(f'id="{i}"'), 1, i)
+        self.assertIn("const ZLISTE", ruf("/zielliste.js")[1]); self.assertIn("ZLISTE.sammle", ruf("/ziel.js")[1]); self.assertLess(t.index("/session.js"), t.index("/zielliste.js"))
+        with open(os.path.join(os.path.dirname(__file__), "..", "install.sh")) as f: self.assertIn("$ziel/zielliste.py", f.read())
+
     def test_bahtinov(self):
         """Fokusfehler mit Maske: Größe und Vorzeichen stimmen, ohne Maske gibt es kein Ergebnis."""
         import math, random, bahtinov as B
@@ -804,17 +884,104 @@ class T(unittest.TestCase):
 
     def test_geraete(self):
         """Kacheln der Geräteseite: Datei und Platz sind da, das gemerkte Setup bleibt auf dem Server."""
-        self.assertIn('id="geraeteliste"', ruf("/session")[1]); self.assertIn("FILTER_GUIDER_LIST", ruf("/geraete.js")[1]); self.assertIn("CCD_X_CCD_HEATER", ruf("/einstellungen.js")[1]); self.assertIn("AGENT_GUIDER_CORRECTION_MODE_", ruf("/einstellungen.js")[1]); self.assertIn('name="versatz"', ruf("/session")[1]); self.assertIn("SEQUENCE_STEP_STATE", ruf("/sequenz.js")[1]); self.assertIn("enable_meridian_flip", ruf("/nachtsequenz.js")[1]); self.assertIn("AGENT_SCRIPTING_ADD_SCRIPT", ruf("/nachtsequenz.js")[1]); self.assertIn("NSEQ.legeAb()", ruf("/session.js")[1]); self.assertIn("nachtsequenz.js", ruf("/session")[1]); self.assertIn('name="fokusgrad"', ruf("/session")[1]); self.assertIn("enable_meridian_flip", ruf("/flip.js")[1]); self.assertIn('id="flipfenster"', ruf("/session")[1]); self.assertIn('id="seqfenster"', ruf("/session")[1]); self.assertIn("AUX_POWER_OUTLET", ruf("/powerbox.js")[1]); self.assertIn("FILTER_WHEEL_LIST", ruf("/filter.js")[1]); self.assertIn("IDAS NB1", ruf("/filterkurven.js")[1])
+        self.assertIn('id="geraeteliste"', ruf("/session")[1]); self.assertIn("FILTER_GUIDER_LIST", ruf("/geraete.js")[1]); self.assertIn("AGENT_GUIDER_CORRECTION_MODE_", ruf("/einstellungen.js")[1]); self.assertIn('name="versatz"', ruf("/session")[1]); self.assertIn("SEQUENCE_STEP_STATE", ruf("/sequenz.js")[1]); self.assertIn("enable_meridian_flip", ruf("/nachtsequenz.js")[1]); self.assertIn("AGENT_SCRIPTING_ADD_SCRIPT", ruf("/nachtsequenz.js")[1]); self.assertIn("NSEQ.legeAb()", ruf("/session.js")[1]); self.assertIn("nachtsequenz.js", ruf("/session")[1]); self.assertIn('name="fokusgrad"', ruf("/session")[1]); self.assertIn("enable_meridian_flip", ruf("/flip.js")[1]); self.assertIn('id="flipfenster"', ruf("/session")[1]); self.assertIn('id="seqfenster"', ruf("/session")[1]); self.assertIn("AUX_POWER_OUTLET", ruf("/powerbox.js")[1]); self.assertIn("FILTER_WHEEL_LIST", ruf("/filter.js")[1]); self.assertIn("IDAS NB1", ruf("/filterkurven.js")[1])
         setup = {"kamera": "Kamera A", "rad": ""}; self.assertEqual(ruf_json("/session/stand", {"geraete": setup})[0], 200)
         self.assertEqual(json.loads(ruf("/session/stand")[1])["geraete"], setup); self.assertEqual(ruf_json("/session/stand", {"geraete": "x"})[0], 400)
         self.assertEqual(ruf_json("/session/stand", {"aus": {"kamera": "Kamera A"}, "gesehen": {"kamera": "Kamera A"}})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["aus"], {"kamera": "Kamera A"}); self.assertEqual(ruf_json("/session/stand", {"geraete": None})[0], 200); self.assertEqual(ruf_json("/session/stand", {"aus": None, "gesehen": None})[0], 200); self.assertNotIn("geraete", json.loads(ruf("/session/stand")[1]))
+
+    def test_profile(self):
+        """Geräteprofile: Jede Datei ist brauchbar, eine kaputte fällt nur selbst weg, und nichts Gefährliches wird angeboten."""
+        d = json.loads(ruf("/profile")[1]); self.assertEqual(d["fehler"], []); self.assertGreaterEqual(len(d["dateien"]), 7)
+        eig = {f["eigenschaft"] for x in d["dateien"] for g in x["gruppen"] for f in g["felder"]}; self.assertLessEqual({"CCD_GAIN", "X_CCD_HEATER", "FOCUSER_LIMITS", "X_POLARSCOPE"}, eig)
+        js = ruf("/einstellungen.js")[1]; self.assertEqual({x["geraet"] for x in d["dateien"]}, {"kamera", "fokus", "leitkamera", "montierung"})
+        for x in d["dateien"]:
+            for g in x["gruppen"]:
+                if "erklaerung" in g: self.assertRegex(js, r"\b" + g["erklaerung"] + r"\b")
+                for f in g["felder"]: self.assertLessEqual(set(f), {"name", "eigenschaft", "wert", "einheit", "faktor", "ganzzahl", "stufen", "von", "bis", "plan", "leer", "sperre", "auswahl", "nach"}); self.assertIn("wert" in f or "auswahl" in f or "plan" in f, [True])
+        w = d["weitere"]; darf = lambda p: any(re.search(x, p) for x in w["erlaubt"]) and not any(re.search(x, p) for x in w["nie"])
+        for p in ("X_CCD_ADVANCED", "X_CCD_BIN_MODE", "X_PIXEL_FORMAT", "FOCUSER_COMPENSATION", "FOCUSER_REVERSE_MOTION", "MOUNT_GUIDE_RATE", "GUIDER_RATE", "ROTATOR_DIRECTION"): self.assertTrue(darf(p), p)
+        for p in ("CONNECTION", "CONFIG", "PROFILE", "CCD_EXPOSURE", "CCD_COOLER", "CCD_TEMPERATURE", "MOUNT_PARK", "MOUNT_TRACKING", "MOUNT_EQUATORIAL_COORDINATES", "MOUNT_MOTION_RA", "FOCUSER_POSITION", "FOCUSER_STEPS", "ROTATOR_POSITION", "DOME_SHUTTER",
+                  "SYS_POWER", "SD_MOUNT", "X_FACTORY_RESET", "X_REBOOT_DEVICE", "X_SET_ZERO_POSITION", "X_FIND_HOME", "X_CALIBRATE", "X_CUSTOM_SUFFIX", "X_COVER_SET_OPEN_CLOSE", "X_ONSTEP_AUTOMATIC_MERIDIAN_FLIP", "X_WIFI", "X_FOCUSER_MOTOR_TYPE", "X_RAIL_EXECUTE"): self.assertFalse(darf(p), p)
+        alt = server.ORDNER
+        with tempfile.TemporaryDirectory() as o:
+            os.mkdir(o + "/profile"); gut = {"geraet": "kamera", "gruppen": [{"gruppe": "A", "felder": [{"name": "N", "eigenschaft": "CCD_GAIN", "wert": "GAIN"}]}]}
+            for n, i in (("a", {**gut, "treiber": ["t"]}), ("b", "{"), ("c", gut), ("d", {"geraet": "kamera"}), ("e", [])): open(f"{o}/profile/{n}.json", "w").write(i if isinstance(i, str) else json.dumps(i))
+            try: server.ORDNER = o; p = server.profile()
+            finally: server.ORDNER = alt
+        self.assertEqual(p["dateien"], [gut, {**gut, "treiber": ["t"]}]); self.assertEqual([x[:6] for x in p["fehler"]], ["b.json", "d.json", "e.json"])
+        k = {"weg": ["rad"], "dazu": ["Rotator"]}; self.assertEqual(ruf_json("/session/stand", {"kacheln": k, "felder": {"t": {"Gain.CCD_GAIN.GAIN": {"aus": 1}}}})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["kacheln"], k)
+        self.assertEqual(ruf_json("/session/stand", {"kacheln": None, "felder": None})[0], 200)
+
+    def test_uhr(self):
+        """Uhr stellen: nur als Dienst, nur ohne Abgleich, nur wenn nichts läuft, und der Abgleich ist danach immer wieder an."""
+        S = server.system; alt = S._bus, S.time.sleep, os.environ.get("WAID_DIENST"); rufe, lage = [], {"sync": "false", "fehler": []}
+        def bus(*a):
+            if a[0] == "get-property": return "b " + lage["sync"]
+            rufe.append(a[4:])
+            if lage["fehler"] and lage["fehler"][0][0] == a[4]: raise z.Fehler(lage["fehler"].pop(0)[1])
+            return ""
+        S._bus = bus; stelle = lambda v=1.8e12: ruf_json("/zeit", {"jetzt": v})
+        try:
+            os.environ.pop("WAID_DIENST", None); self.assertEqual(stelle()[0], 409); d = json.loads(ruf("/zeit")[1]); self.assertEqual((d["abgeglichen"], d["stellbar"]), (False, False)); self.assertLess(abs(d["jetzt"] / 1000 - time.time()), 5)
+            os.environ["WAID_DIENST"] = "1"; self.assertTrue(json.loads(ruf("/zeit")[1])["stellbar"])
+            for v in (None, "1", True, 0, 1e10, 9e15, [1]): self.assertEqual(stelle(v)[0], 400, v)
+            self.assertEqual(ruf_json("/zeit", {"jetzt": 1.8e12}, Origin="http://boese.example")[0], 403)
+            lage["sync"] = "true"; self.assertIn("schon über das Internet", stelle()[1]); lage["sync"] = "false"
+            welt["Guider Agent", "AGENT_START_PROCESS"] = ["Switch", "Busy", {"GUIDING": True}]; self.assertIn("Es läuft gerade etwas", stelle()[1]); del welt["Guider Agent", "AGENT_START_PROCESS"]
+            server.kuehlung.RAMPE.laeuft = True
+            try: self.assertEqual(stelle()[0], 409)
+            finally: server.kuehlung.RAMPE.laeuft = False
+            self.assertEqual(rufe, []); self.assertEqual(stelle()[0], 200); self.assertEqual([r[0] for r in rufe], ["SetNTP", "SetTime", "SetNTP"]); self.assertEqual((rufe[0][2], rufe[2][2]), ("false", "true")); self.assertLess(abs(int(rufe[1][2]) - 1.8e15), 5e6)
+            rufe.clear(); lage["fehler"] = [("SetTime", "Automatic time synchronization is enabled")]; self.assertEqual(stelle()[0], 200); self.assertEqual([r[0] for r in rufe], ["SetNTP", "SetTime", "SetTime", "SetNTP"])
+            rufe.clear(); lage["fehler"] = [("SetTime", "Access denied")]; self.assertEqual(stelle()[0], 409); self.assertEqual(rufe[-1][:3], ("SetNTP", "bb", "true"))
+        finally:
+            S._bus = alt[0]; os.environ.pop("WAID_DIENST", None)
+            if alt[2] is not None: os.environ["WAID_DIENST"] = alt[2]
+        rechte = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "waid.rules"), encoding="utf-8").read(); self.assertIn("timedate1.set-time", rechte); self.assertIn("timedate1.set-ntp", rechte)
+        o = {"Feld": {"b": 50, "l": 10, "h": 3}}; self.assertEqual(ruf_json("/session/stand", {"orte": o})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["orte"], o); ruf_json("/session/stand", {"orte": None})
+        for x in ('id="ortfenster"', "/ort.js", "/zugang.js", 'id="zugfenster"'): self.assertIn(x, ruf("/")[1])
+
+    def test_zugang(self):
+        """Passwortschutz: aus ist alles offen, an kommt ohne Anmeldung nichts durch, und vergessen heißt Datei löschen."""
+        Z = server.zugang; alt = Z.LOKAL, Z.BREMSE, z.SICHERUNG; Z.BREMSE = .05; eins, zwei = "nur ein Test", "noch ein Test"
+        def roh(pfad, daten=None, keks=None, **k):
+            r = urllib.request.Request(BASIS + pfad, daten, {**({"Origin": BASIS} if daten is not None else {}), **({"Cookie": keks} if keks else {}), **k})
+            try: a = urllib.request.build_opener(Bleib).open(r)
+            except urllib.error.HTTPError as e: a = e
+            with a: return a.status, a.read().decode(), a.headers
+        def an(pw, zu="/"): return roh("/anmelden", urllib.parse.urlencode({"passwort": pw, "zu": zu}).encode())
+        stelle = lambda d, keks=None: roh("/zugang", json.dumps(d).encode(), keks); marke = lambda h: h["Set-Cookie"].split(";")[0]
+        with tempfile.TemporaryDirectory() as o:
+            try:
+                z.SICHERUNG = o; Z.LOKAL = (); self.assertEqual(json.loads(roh("/zugang")[1]), {"an": False}); self.assertEqual(roh("/")[0], 200)
+                for d in ({"neu": "kurz"}, {"neu": 12345678}, {"neu": "x" * 201}): self.assertEqual(stelle(d)[0], 409)
+                self.assertEqual(stelle({})[0], 400); self.assertEqual(roh("/zugang", b'{"neu": "lang genug"}', Origin="http://boese.example")[0], 403); self.assertFalse(Z.an())
+                c, _, h = stelle({"neu": eins}); self.assertEqual(c, 200); k1 = marke(h); self.assertIn("HttpOnly", h["Set-Cookie"]); self.assertIn("SameSite=Lax", h["Set-Cookie"])
+                p = os.path.join(o, "zugang.json"); self.assertEqual(os.stat(p).st_mode & 0o777, 0o600); t = open(p).read(); self.assertNotIn(eins, t); self.assertNotIn(k1.split("=")[1], t)
+                for pfad in ("/session/stand", "/session.js", "/gemeinsam.js", "/kuehlung", "/system", "/zugang", "/zeit", "/rechner", "/vorschau?bild=x", "/speicher", "/mitteilungen", "/ziele", "/profile", "/gibtsnicht"):
+                    for keks in (None, "waid=falsch", "waid=", "anders=1", "waid=\x01"): self.assertEqual(roh(pfad, keks=keks)[0], 401, pfad)
+                for pfad in ("/system", "/session/stand", "/speicher", "/montierung/fahren", "/zeit", "/zugang", "/mitteilungen"): self.assertEqual(roh(pfad, b'{"was": "aus"}')[0], 401, pfad)
+                c, _, h = roh("/?schritt=polar"); self.assertEqual((c, h["Location"]), (302, "/anmelden?zu=%2F%3Fschritt%3Dpolar")); self.assertEqual(roh("/session/../anmelden/../system")[0], 401)
+                for pfad in ("/anmelden", "/app.css", "/logo.svg", "/nacht.js"): self.assertEqual(roh(pfad)[0], 200, pfad)
+                self.assertNotIn("<script>", roh("/anmelden?zu=" + urllib.parse.quote('/"><script>'))[1])
+                c, s, h = an("falsch"); self.assertEqual(c, 403); self.assertIn("stimmt nicht", s); self.assertIsNone(h["Set-Cookie"]); self.assertEqual(an("")[0], 403)
+                c, _, h = an(eins, "/?schritt=polar"); self.assertEqual((c, h["Location"]), (302, "/?schritt=polar")); k2 = marke(h)
+                for zu in ("//boese.example", "/\\boese.example", "http://boese.example", "/x\r\nA: b"): self.assertEqual(an(eins, zu)[2]["Location"], "/")
+                for k in (k1, k2): self.assertEqual((roh("/", keks=k)[0], roh("/session/stand", keks=k)[0], roh("/anmelden", keks=k)[0]), (200, 200, 302))
+                self.assertEqual(stelle({"alt": "falsch", "neu": zwei}, k1)[0], 409); self.assertEqual(stelle({"neu": None}, k1)[0], 409)
+                c, _, h = stelle({"alt": eins, "neu": zwei}, k1); self.assertEqual(c, 200); k3 = marke(h); self.assertEqual([roh("/session/stand", keks=k)[0] for k in (k1, k2, k3)], [401, 401, 200]); self.assertEqual(an(eins)[0], 403)
+                Z.LOKAL = alt[0]; self.assertEqual(roh("/system?kurz")[0], 200); self.assertEqual(roh("/system?kurz", **{"X-Forwarded-For": "192.0.2.1"})[0], 401); Z.LOKAL = ()
+                open(p, "w").write("{"); self.assertEqual(roh("/session/stand", keks=k3)[0], 401); self.assertEqual(an(zwei)[0], 403)
+                os.remove(p); self.assertEqual(roh("/session/stand")[0], 200)
+                k = marke(stelle({"neu": eins})[2]); c, _, h = stelle({"alt": eins, "neu": None}, k); self.assertEqual(c, 200); self.assertIn("Max-Age=0", h["Set-Cookie"]); self.assertFalse(os.path.exists(p)); self.assertEqual(roh("/")[0], 200)
+            finally: Z.LOKAL, Z.BREMSE, z.SICHERUNG = alt
 
     def test_app(self):
         m = json.loads(ruf("/app.webmanifest")[1]); self.assertEqual((m["display"], m["scope"], ruf(m["start_url"])[0]), ("standalone", "/", 200))
         for pfad in ("/", "/session", "/kalibrierung", "/telescopius"):
             t = ruf(pfad)[1]
             for s in ("/app.webmanifest", "/tablet.css", "apple-mobile-web-app-capable"): self.assertIn(s, t, pfad)
-        self.assertEqual(ruf("/tablet.css")[0], 200); self.assertIn("/gesten.js", ruf("/session")[1]); self.assertIn('id="zoomwert"', ruf("/session")[1])
+        self.assertEqual(ruf("/tablet.css")[0], 200); self.assertIn("/gesten.js", ruf("/session")[1]); self.assertEqual(ruf("/tasten.js")[0], 200); self.assertIn("/tasten.js", ruf("/session")[1]); self.assertIn('id="tastenfenster"', ruf("/session")[1]); self.assertIn('id="zoomwert"', ruf("/session")[1])
         t = ruf("/session")[1]; self.assertIn("/ablauf.js", t); self.assertIn('name="start"', t); self.assertIn('id="ablaufbalken"', t); self.assertIn("Noch keine Startzeit geplant", ruf("/session.js")[1]); self.assertIn("function hoehenkurve", ruf("/ablauf.js")[1]); self.assertIn("function pruefMond", ruf("/ablauf.js")[1]); self.assertIn("function ohneKuehlung", ruf("/kuehlung.js")[1]); self.assertIn("/rahmen.css", t); self.assertEqual(ruf("/rahmen.css")[0], 200)
         for i in ("hauptplatz", "ebenenknopf", "ebenenliste", "tafeln", "felder", "nacht", "weg", "links", "rechts", "lauf", "verlauf", "alarm"): self.assertEqual(t.count(f'id="{i}"'), 1, i)
         for i in ("leiste", "ansicht", "klapp", "vorschau"): self.assertNotIn(f'id="{i}"', t)

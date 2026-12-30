@@ -1,0 +1,12 @@
+{
+  "geraet": "leitkamera",
+  "gruppen": [
+    {"gruppe": "Aufnahme", "erklaerung": "leitbelichtung", "felder": [
+      {"name": "Belichtung", "eigenschaft": "AGENT_GUIDER_SETTINGS", "wert": "EXPOSURE", "einheit": "s", "von": 0.01},
+      {"name": "Gain", "eigenschaft": "CCD_GAIN", "wert": "GAIN", "ganzzahl": true}
+    ]},
+    {"gruppe": "Leitrohr", "erklaerung": "leitrohr", "felder": [
+      {"name": "Brennweite", "eigenschaft": "CCD_LENS", "wert": "FOCAL_LENGTH", "einheit": "mm", "faktor": 10}
+    ]}
+  ]
+}

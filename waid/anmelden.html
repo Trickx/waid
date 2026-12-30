@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo-180.png">
+<title>Waid, anmelden</title>
+<script src="/nacht.js"></script>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/tablet.css">
+<style>body{max-width:none;min-height:100dvh;margin:0;padding:16px;box-sizing:border-box;display:grid;place-items:center}form{display:grid;gap:16px;width:min(360px,100%);padding:24px;box-sizing:border-box;border:1px solid var(--ln);border-radius:16px;background:var(--fl)}h1{display:flex;align-items:center;gap:12px;margin:0;font-size:26px}h1 img{width:36px;height:36px;margin:0}label{display:grid;gap:6px;margin:0}input,button{width:100%;min-height:48px;margin:0;box-sizing:border-box;font:inherit;font-size:17px}p{margin:0;color:var(--sl)}p:empty{display:none}</style>
+</head>
+<body>
+<form method="post" action="/anmelden"><h1><img class="logo" src="/logo.svg" alt="">Waid</h1>
+<input type="hidden" name="zu" value="ZIEL">
+<label>Passwort<input type="password" name="passwort" autocomplete="current-password" maxlength="200" required autofocus></label>
+<p role="alert">FEHLER</p>
+<button type="submit">Anmelden</button></form>
+</body>
+</html>

@@ -18,10 +18,10 @@
 </head>
 <body>
 <h1 class="unsichtbar">Waid Session</h1><span id="probe" hidden>Probelauf</span>
-<div id="kopf"><div id="menue"></div><script src="/menue.js"></script>
+<div id="kopf"><div id="menue"><button type="button" id="tastenauf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 6h19v12h-19zM6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M8 14.5h8"/></svg>Tastenkürzel</button></div><script src="/menue.js"></script>
 <div id="ebenen"><button id="ebenenknopf" type="button" title="Ebenen" aria-label="Ebenen" aria-expanded="false" aria-controls="ebenenliste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5zM3 14.5l9 5 9-5"/></svg></button><div id="ebenenliste" role="group" aria-label="Ebenen" hidden><div id="tafeln"></div><button id="nacht" type="button"></button></div></div>
 <section id="status" class="tafel" aria-label="Status"><nav id="felder" aria-label="Schritte"></nav><div id="fortschritt"><progress id="serie"></progress></div><div id="hauptplatz"></div></section></div>
-<main><section><div id="alarm" class="tafel" role="alert" hidden></div><div id="links" class="tafel"><button type="button" id="planimport" title="Ziel aus einem Export von Telescopius" hidden>Import</button><h2 id="titel"></h2><p id="text"></p>
+<main><section><div id="alarm" class="tafel" role="alert" hidden></div><div id="links" class="tafel"><button type="button" id="planimport" title="Ziel aus einem Export von Telescopius" hidden>Import</button><button type="button" id="planliste" hidden>Zielliste</button><h2 id="titel"></h2><p id="text"></p>
   <div id="kalplan" hidden></div>
   <form id="plan" autocomplete="off">
     <label class="ziel">Zielname<input name="name" maxlength="80"></label>
@@ -34,12 +34,12 @@
     <label>Dithern<select name="dither"><option value="0">aus</option><option value="1">jedes Bild</option><option value="2">jedes 2. Bild</option><option value="3">jedes 3. Bild</option><option value="5">jedes 5. Bild</option></select></label>
     <label title="Größter Versatz in Pixeln der Guiding-Kamera. Derselbe Wert steht unter Geräte bei Guiding-Ausgang.">Dithern max. px<input name="versatz" inputmode="decimal"></label>
     <label>Filter<select name="filter"></select></label>
-    <label title="Nur für die Nachtsequenz: Ändert sich die Temperatur am Fokussierer um so viel, fokussiert sie neu.">Fokus neu ab Δ°C<input name="fokusgrad" inputmode="decimal"></label>
+    <label title="Nur für Sequenzen mit Autofokus: Ändert sich die Temperatur am Fokussierer um so viel, fokussiert sie neu.">Fokus neu ab Δ°C<input name="fokusgrad" inputmode="decimal"></label>
     <div class="weg"><label>Sequenz<select name="weg"></select></label><button type="button" id="planablauf" title="Zeigt alle Schritte der gewählten Sequenz, auch mit noch nicht gespeicherten Eingaben">Ablauf</button></div>
   </form>
-  <figure id="ablauf" hidden><div class="kopf"><h3>Nachtverlauf</h3><span id="ablaufwerte"></span></div><p id="ablaufleer"></p><div id="ablaufbalken"></div><div id="ablaufzeit"></div><figcaption id="ablauftext"></figcaption></figure>
+  <figure id="ablauf" hidden><div class="kopf"><h3>Nachtverlauf</h3><span id="ablaufwerte"></span></div><p id="ablaufleer"></p><div id="ablaufbalken" class="verlaufsbild"></div><div id="ablaufzeit"></div><figcaption id="ablauftext"></figcaption></figure>
   <div id="live"></div>
-  <div id="geraete" hidden><div class="kopf"><h2>2. Geräte</h2><span id="geraetesumme" role="status"></span><label id="konfigwahl" title="Konfiguration in INDIGO: gewählte Geräte und ihre Einstellungen">Konfiguration<select id="konfig"></select></label><!-- Setup merken, Gegenstück in geraete.js: <button type="button" id="geraetemerken">Setup merken</button> --></div><div id="geraeteliste"></div></div>
+  <div id="geraete" hidden><div class="kopf"><h2>2. Geräte</h2><span id="geraetesumme" role="status"></span><label id="konfigwahl" title="Konfiguration in INDIGO: gewählte Geräte und ihre Einstellungen">Konfiguration<select id="konfig"></select></label><button type="button" id="kachelwahl">Kacheln</button><!-- Setup merken, Gegenstück in geraete.js: <button type="button" id="geraetemerken">Setup merken</button> --></div><div id="geraeteliste"></div></div>
   <div id="polar" hidden><div id="palage" role="status" aria-live="polite"></div>
     <figure><svg id="pascheibe" viewBox="-175 -175 350 350" role="img" aria-label="Lage der Polachse zum Himmelspol"></svg><figcaption id="pasumme"></figcaption></figure>
     <article id="paaz"></article><article id="paalt"></article><div id="pafahren"></div></div>
@@ -88,26 +88,42 @@
 <dialog id="zielfenster" class="popup" aria-labelledby="zieltitel"><h2 id="zieltitel" tabindex="-1" autofocus></h2>
   <section><p id="zielfehler" class="problem" role="alert" hidden></p><form id="zielinhalt"></form></section>
   <div id="zielknoepfe" class="knoepfe"></div></dialog>
-<dialog id="boxfenster" class="popup" aria-labelledby="boxtitel"><h2 id="boxtitel" tabindex="-1" autofocus>Powerbox</h2>
+<dialog id="listenfenster" class="popup" aria-labelledby="listentitel"><div id="listenkopf"><h2 id="listentitel" tabindex="-1" autofocus>Zielliste</h2><span id="listenzahl" role="status"></span><label>Sortieren<select id="listenfolge"><option value="heute">Heute am längsten</option><option value="angefangen">Angefangene zuerst</option><option value="neu">Neueste zuerst</option><option value="name">Name</option></select></label></div>
+  <p id="listenfehler" class="problem" role="alert" hidden></p><section tabindex="0" aria-label="Ziele"><ul id="listenziele"></ul></section>
+  <p id="listenhinweis" role="status"></p><div class="knoepfe"><button type="button" id="listenzu">Schließen</button><button type="button" id="listenimport">Import</button><button type="button" id="listenplan">Geplantes Ziel hinzufügen</button></div></dialog>
+<dialog id="boxfenster" class="popup" aria-labelledby="boxtitel"><div class="fkopf"><h2 id="boxtitel" tabindex="-1" autofocus>Powerbox</h2><button type="button" data-weg="box">Kachel ausblenden</button></div>
   <section><p id="boxfehler" class="problem" role="alert" hidden></p><div id="boxwerte" class="werte"></div><form id="boxliste" autocomplete="off" novalidate></form></section>
   <p id="boxhinweis" role="status"></p><div class="knoepfe"><button type="button" id="boxzu">Schließen</button><button type="button" id="boxname">Benennen</button></div></dialog>
-<dialog id="radfenster" class="popup" aria-labelledby="radtitel"><h2 id="radtitel" tabindex="-1" autofocus>Filterrad</h2>
+<dialog id="radfenster" class="popup" aria-labelledby="radtitel"><div class="fkopf"><h2 id="radtitel" tabindex="-1" autofocus>Filterrad</h2><button type="button" data-weg="rad">Kachel ausblenden</button></div>
   <section><p id="radfehler" class="problem" role="alert" hidden></p><div id="radliste" class="felder" role="radiogroup" aria-label="Filter"></div><div id="radbild"></div><label id="radwahl">Durchlasskurve<select id="radkurven"></select></label></section>
   <p id="radhinweis" role="status"></p><div class="knoepfe"><button type="button" id="radzu">Schließen</button><button type="button" id="radja" class="haupt">Ist eingesetzt</button></div></dialog>
-<dialog id="einstfenster" class="popup" aria-labelledby="einsttitel"><h2 id="einsttitel" tabindex="-1" autofocus></h2>
+<dialog id="einstfenster" class="popup" aria-labelledby="einsttitel"><div class="fkopf"><h2 id="einsttitel" tabindex="-1" autofocus></h2><button type="button" data-weg="">Kachel ausblenden</button></div>
   <section><p id="einstfehler" class="problem" role="alert" hidden></p><div id="einstwerte" class="werte"></div><p id="einstkuehl" class="kuehlzeile" hidden></p><form id="einstform" autocomplete="off" novalidate></form></section>
-  <p id="einsthinweis" role="status"></p><div class="knoepfe"><button type="button" id="einstzu">Schließen</button><button type="button" id="einstja" class="haupt">Übernehmen</button></div></dialog>
-<dialog id="speicherfenster" class="popup" aria-labelledby="speichertitel"><h2 id="speichertitel" tabindex="-1" autofocus>Speicherziel</h2>
+  <p id="einsthinweis" role="status"></p><div class="knoepfe"><button type="button" id="einstzu">Schließen</button><button type="button" id="einstanpassen">Anpassen</button><button type="button" id="einstja" class="haupt">Übernehmen</button></div></dialog>
+<dialog id="kachelfenster" class="popup" aria-labelledby="kacheltitel"><h2 id="kacheltitel" tabindex="-1" autofocus>Kacheln</h2>
+  <p>Ohne Häkchen verschwindet die Kachel, und Waid prüft das Gerät nicht mehr. In INDIGO bleibt es, wie es ist.</p>
+  <section><div id="kachelliste"></div></section>
+  <div class="knoepfe"><button type="button" id="kachelzu">Schließen</button></div></dialog>
+<dialog id="speicherfenster" class="popup" aria-labelledby="speichertitel"><div class="fkopf"><h2 id="speichertitel" tabindex="-1" autofocus>Speicherziel</h2><button type="button" data-weg="speicher">Kachel ausblenden</button></div>
   <section><p id="speicherfehler" class="problem" role="alert" hidden></p><form id="speicherziele"></form></section>
   <p id="speicherhinweis" role="status"></p><div id="speicherknoepfe" class="knoepfe"></div></dialog>
 <dialog id="seqfenster" class="popup" aria-labelledby="seqtitel"><h2 id="seqtitel" tabindex="-1" autofocus>Sequenz</h2>
   <label id="seqkopf">Gespeicherte Sequenz<select id="seqwahl"></select></label><div id="seqwerte" class="werte"></div>
   <section tabindex="0" aria-label="Ablauf"><div id="seqliste"></div></section>
-  <p id="seqhinweis" role="status"></p><div class="knoepfe"><button type="button" id="seqzu">Schließen</button></div></dialog>
+  <p id="seqhinweis" role="status"></p><div class="knoepfe"><button type="button" id="seqzu">Schließen</button><button type="button" id="seqreset">Auf Vorlage zurücksetzen</button></div></dialog>
 <dialog id="flipfenster" class="popup" aria-labelledby="fliptitel"><h2 id="fliptitel" tabindex="-1" autofocus>Flip-Test</h2>
   <p>Meridian-Flip bei Tag, wie nachts, nur ohne Guiding und Plate Solve. Die Testbilder werden nicht gespeichert.</p>
   <section tabindex="0" aria-label="Ablauf und Ergebnis"><ul id="flipliste" class="liste"></ul></section>
   <p id="fliphinweis" role="status"></p><div class="knoepfe"><button type="button" id="flipzu">Schließen</button><button type="button" id="flipablauf">Ablauf</button><button type="button" id="flipknopf" class="haupt">Test starten</button></div></dialog>
+<dialog id="ortfenster" class="popup" aria-labelledby="orttitel"><h2 id="orttitel" tabindex="-1" autofocus>Ort und Zeit</h2>
+  <p class="problem" id="ortfehler" role="alert" hidden></p>
+  <section><dl class="werte" id="ortuhr"></dl><div id="ortstellen"></div><h3>Standort</h3><div id="ortjetzt"></div><h3>Gespeicherte Orte</h3><div id="ortliste"></div>
+  <h3>Neuer Ort</h3><form id="ortform" autocomplete="off"><div class="felder"><label>Name<input name="name" type="text" maxlength="30"></label><label>Höhe (m), freiwillig<input name="hoehe" type="number" step="any" inputmode="numeric"></label></div><label>Koordinaten<input name="wo" type="text" maxlength="500" placeholder="50.1234, 10.5678" autocapitalize="off" spellcheck="false"></label><button type="submit" hidden></button><button type="button" id="orthier">Jetzigen Standort einsetzen</button></form></section>
+  <p id="orthinweis" role="status"></p><div class="knoepfe"><button type="button" id="ortzu">Schließen</button><button type="button" id="ortja" class="haupt">Speichern und wählen</button></div></dialog>
+<dialog id="zugfenster" class="popup" aria-labelledby="zugtitel"><h2 id="zugtitel" tabindex="-1" autofocus>Passwortschutz</h2>
+  <p class="problem" id="zugfehler" role="alert" hidden></p>
+  <section><form id="zugform"></form></section>
+  <p id="zughinweis" role="status"></p><div class="knoepfe"><button type="button" id="zugzu">Schließen</button><button type="button" id="zugaus" hidden>Ausschalten</button><button type="button" id="zugja" class="haupt"></button></div></dialog>
 <dialog id="mitfenster" class="popup" aria-labelledby="mittitel"><h2 id="mittitel" tabindex="-1" autofocus>Mitteilungen</h2>
   <section><p id="mitfehler" class="problem" role="alert" hidden></p><form id="mitform" autocomplete="off"></form></section>
   <p id="mithinweis" role="status"></p><div class="knoepfe"><button type="button" data-mt="zu">Schließen</button><button type="button" data-mt="test">Testnachricht</button><button type="button" data-mt="sichern" class="haupt">Speichern</button></div></dialog>
@@ -125,6 +141,9 @@
     <p id="masksternzeile"><label>Heller Stern<select id="maskstern"></select></label><button type="button" id="maskhin">Anfahren</button></p>
     <p id="maskzeile"><span id="maskspiel"></span><button type="button" id="maskeintrag">In INDIGO eintragen</button></p></section>
   <p id="maskfehler" class="problem" role="alert" hidden></p><p id="maskhinweis" role="status"></p><div class="knoepfe"><button type="button" id="maskzu">Schließen</button><button type="button" id="maskbacklash" title="Fährt zweimal hin und her und macht 8 Bilder">Backlash bestimmen</button><button type="button" id="maskkorr">Korrigieren</button><button type="button" id="maskmess" class="haupt">Start</button></div></dialog>
+<dialog id="tastenfenster" class="popup" aria-labelledby="tastentitel"><h2 id="tastentitel" tabindex="-1" autofocus>Tastenkürzel</h2>
+  <section><dl id="tastenliste"></dl></section><p>In Eingabefeldern und offenen Fenstern sind sie aus. Die Montierung hat keine Tasten, damit sie sich nicht versehentlich bewegt.</p>
+  <div class="knoepfe"><button type="button" id="tastenzu">Schließen</button></div></dialog>
 <dialog id="frage"><h2></h2><p></p><div><button id="nein">Zurück</button><button id="ja" class="haupt"></button></div></dialog>
 <script src="/gemeinsam.js"></script>
 <script src="/aufnahme.js"></script>
@@ -147,12 +166,16 @@
 <script src="/filterkurven.js"></script>
 <script src="/filter.js"></script>
 <script src="/geraete.js"></script>
+<script src="/ort.js"></script>
+<script src="/zugang.js"></script>
 <script src="/neustart.js"></script>
 <script src="/mitteilungen.js"></script>
 <script src="/sequenz.js"></script>
 <script src="/flip.js"></script>
 <script src="/nachtsequenz.js"></script>
 <script src="/session.js"></script>
+<script src="/zielliste.js"></script>
 <script src="/gesten.js"></script>
+<script src="/tasten.js"></script>
 </body>
 </html>

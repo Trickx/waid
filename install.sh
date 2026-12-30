@@ -9,7 +9,8 @@ if [ "$1" = "--remove" ]; then
   systemctl disable --now waid-speicher.timer waid-speicher@anwenden.service 2>/dev/null || true
   rm -f /etc/systemd/system/waid-speicher@.service /etc/systemd/system/waid-speicher.timer /etc/udev/rules.d/99-waid-speicher.rules
   udevadm control --reload 2>/dev/null || true
-  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt
+  rm -f /etc/systemd/system/waid.service "$ziel/speicher.py" "$ziel/wlan.py" "$ziel/zielliste.py" "$ziel/zugang.py" "$ziel/speicher_helfer.py" "$ziel/mitteilungen.py" "$ziel/bildkontrolle.py" "$ziel/bahtinov.py" "$ziel/handfokus.py" "$ziel/server.py" "$ziel/seite.py" "$ziel/telescopius.py" "$ziel/helligkeit.py" "$ziel/fahren.py" "$ziel/kuehlung.py" "$ziel/autofokus.py" "$ziel/system.py" /etc/polkit-1/rules.d/40-waid.rules "$ziel"/*.html "$ziel"/*.js "$ziel"/*.css "$ziel"/*.webmanifest "$ziel"/*.txt "$ziel"/profile/*.json
+  rmdir "$ziel/profile" 2>/dev/null || true
   rmdir "$ziel" 2>/dev/null || true
   if grep -q '^waid:' /etc/passwd; then userdel waid || true; fi
   systemctl daemon-reload
@@ -23,9 +24,10 @@ if ! grep -q '^waid:' /etc/passwd; then
   for _ in 1 2 3 4 5; do getent passwd waid >/dev/null || break; sleep 1; done
   useradd --system --user-group --no-create-home --home-dir / --shell /usr/sbin/nologin waid || echo "Der Benutzer waid ließ sich nicht anlegen. Waid läuft trotzdem, aber ohne die Rechte."
 fi
-install -d "$ziel"
+install -d "$ziel" "$ziel/profile"
 rm -f "$ziel/pa.html" "$ziel/kalibrierung.html"  # gehört jetzt zur Session
 install -m 644 "$hier"/waid/*.py "$hier"/waid/*.html "$hier"/waid/*.js "$hier"/waid/*.css "$hier"/waid/*.webmanifest "$hier"/waid/*.txt "$hier"/waid/*.svg "$hier"/waid/*.png "$ziel/"
+install -m 644 "$hier"/waid/profile/*.json "$ziel/profile/"
 install -m 644 "$hier/waid.service" /etc/systemd/system/
 # Neustart und Herunterfahren des Rechners erlauben
 # Erst fertig danebenlegen, dann umbenennen: polkit liest die Datei, sobald sie auftaucht (sonst noch ohne Leserecht)
