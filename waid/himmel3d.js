@@ -4,7 +4,7 @@
 import * as THREE from "./three-0.160.0.js";
 const R=100,DEG=Math.PI/180;
 const ort=(alt,az,r=R)=>new THREE.Vector3(Math.cos(alt*DEG)*Math.sin(az*DEG),Math.sin(alt*DEG),-Math.cos(alt*DEG)*Math.cos(az*DEG)).multiplyScalar(r);
-const FARBE={frei:0x4cc2ff,tag:0x8b93a6,verdeckt:0xf5873a,lights:0x5bd18b};
+const FARBE={frei:0x4cc2ff,tag:0x8b93a6,verdeckt:0xf5873a,gut:0x5bd18b,mond:0xefd45c};
 function schild(text,farbe="#e8ecf4",hoch=3.6){
   const c=document.createElement("canvas"),x=c.getContext("2d"),schrift="600 44px system-ui, sans-serif";x.font=schrift;
   c.width=Math.ceil(x.measureText(text).width)+24;c.height=64;x.font=schrift;x.textBaseline="middle";x.textAlign="center";x.lineWidth=9;x.lineJoin="round";x.strokeStyle="#060a14d0";x.strokeText(text,c.width/2,34);x.fillStyle=farbe;x.fillText(text,c.width/2,34);
@@ -20,10 +20,10 @@ export class Himmel{
     this.renderer=new THREE.WebGLRenderer({antialias:true});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     const c=this.canvas=this.renderer.domElement;c.tabIndex=0;c.setAttribute("role","img");c.setAttribute("aria-label","Panorama des Aufstellorts mit dem Weg des Ziels. Pfeiltasten drehen, Plus und Minus zoomen");el.prepend(c);
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x060a14);this.camera=new THREE.PerspectiveCamera(75,1,1,400);
-    this.weg=new THREE.Group();this.punkte=new THREE.Group();this.scene.add(this.weg,this.punkte);
+    this.weg=new THREE.Group();this.wahl=new THREE.Group();this.punkte=new THREE.Group();this.scene.add(this.weg,this.wahl,this.punkte);
     this._gitter();this._bedienen(c);
-    this.ziel=scheibe(x=>{x.strokeStyle="#fff";x.lineWidth=9;x.beginPath();x.arc(64,64,40,0,7);x.stroke();x.beginPath();for(const[a,b,d,e]of[[64,4,64,34],[64,94,64,124],[4,64,34,64],[94,64,124,64]]){x.moveTo(a,b);x.lineTo(d,e)}x.stroke()},7);
-    this.mond=scheibe(x=>{x.fillStyle="#f3edd2";x.beginPath();x.arc(64,64,46,0,7);x.fill()},5);this.mondname=schild("Mond","#f3edd2",3);
+    this.ziel=scheibe(x=>{x.strokeStyle="#fff";x.lineWidth=9;x.beginPath();x.arc(64,64,40,0,7);x.stroke();x.beginPath();for(const[a,b,d,e]of[[64,4,64,34],[64,94,64,124],[4,64,34,64],[94,64,124,64]]){x.moveTo(a,b);x.lineTo(d,e)}x.stroke()},7);this.ziel.renderOrder=21;
+    this.mond=scheibe(x=>{x.fillStyle="#f3edd2";x.beginPath();x.arc(64,64,46,0,7);x.fill()},5);this.mondname=schild("Mond","#f3edd2",3);this.mondname.center.set(.5,1.9);
     /* Kreis mit festem Abstand um den Mond, gebaut um die y-Achse. Er liegt hinter dem Panorama wie der Mond am Himmel. */
     this.hof=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({depthTest:false,transparent:true}));this.hof.renderOrder=0;this.hofgrad=0;
     this.scene.add(this.ziel,this.mond,this.mondname,this.hof);
@@ -43,26 +43,28 @@ export class Himmel{
       const t=new THREE.Texture(bild);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;
       this.wand=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:t,transparent:true,side:THREE.DoubleSide,depthWrite:false}));this.wand.renderOrder=1;this.scene.add(this.wand)}
     this.licht()}
-  /* folgt: Das Ziel bleibt in der Mitte. Wer selbst dreht, löst das, beiZug meldet es. Zoomen löst es nicht. */
-  /* punkte: [{alt,az,art,lights}] in gleichen Zeitabständen, stunden: [{alt,az,text}] */
+  /* haelt: Der Blick zeigt die ganze Nacht oder folgt dem Ziel. Wer selbst dreht, löst das, beiZug meldet es. Zoomen löst es nicht. */
+  /* punkte: [{alt,az,art,z}] in gleichen Zeitabständen, z die Uhrzeit, stunden: [{alt,az,text}] */
   zeigeWeg(punkte,stunden,name){
-    raeume(this.weg);raeume(this.punkte);this.lage=punkte;
-    const teile=[];let l=null; // nur über dem Horizont
-    for(const p of punkte){if(p.alt<-1){l=null;continue}if(!l)teile.push(l=[]);l.push(p)}
-    const rohr=(l,dick,farbe,rang)=>{if(l.length<2)return;
-      const n=l.length*2,kurve=new THREE.CatmullRomCurve3(l.map(p=>ort(p.alt,p.az))),g=new THREE.TubeGeometry(kurve,n,dick,6),f=new Float32Array(g.attributes.position.count*3),c=new THREE.Color();
-      for(let i=0;i<=n;i++){c.set(farbe(l[Math.min(l.length-1,Math.round(kurve.getUtoTmapping(i/n)*(l.length-1)))]));for(let k=0;k<7;k++)f.set([c.r,c.g,c.b],(i*7+k)*3)}
-      g.setAttribute("color",new THREE.BufferAttribute(f,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,depthTest:false,transparent:true}));m.renderOrder=rang;this.weg.add(m)};
-    for(const t of teile){rohr(t,.35,p=>FARBE[p.art],10);let s=[];for(const p of[...t,{}]){if(p.lights)s.push(p);else{rohr(s,.8,p=>p.art==="verdeckt"?FARBE.verdeckt:FARBE.lights,11);s=[]}}}
+    raeume(this.weg);raeume(this.wahl);raeume(this.punkte);this.lage=punkte;this._linie(this.weg,punkte,.35,10);
     for(const s of stunden){const k=new THREE.Mesh(new THREE.SphereGeometry(.9,12,8),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true}));k.position.copy(ort(s.alt,s.az));k.renderOrder=12;const t=schild(s.text,"#e8ecf4",3);t.position.copy(ort(s.alt+3.4,s.az));this.punkte.add(k,t)}
     if(this.name){this.scene.remove(this.name);this.name.material.map.dispose();this.name.material.dispose()}
-    this.name=schild(name,"#ffffff",4);this.scene.add(this.name)}
-  /* Augenblick: Lage von Ziel und Mond, Sonnenhöhe für die Helligkeit */
+    this.name=schild(name,"#ffffff",4);this.name.center.set(.5,1.95);this.scene.add(this.name)}
+  /* Der gewählte Zeitraum als dicke Linie */
+  auswahl(von,bis){raeume(this.wahl);this._linie(this.wahl,(this.lage||[]).filter(p=>p.z>=von-15e4&&p.z<=bis+15e4),.9,11);this.male()}
+  /* Linie durch die Punkte, soweit sie über dem Horizont stehen, gefärbt nach art */
+  _linie(gruppe,punkte,dick,rang){
+    const teile=[];let l=null;for(const p of punkte){if(p.alt<-1){l=null;continue}if(!l)teile.push(l=[]);l.push(p)}
+    for(const l of teile){if(l.length<2)continue;
+      const n=l.length*2,kurve=new THREE.CatmullRomCurve3(l.map(p=>ort(p.alt,p.az))),g=new THREE.TubeGeometry(kurve,n,dick,6),f=new Float32Array(g.attributes.position.count*3),c=new THREE.Color();
+      for(let i=0;i<=n;i++){c.set(FARBE[l[Math.min(l.length-1,Math.round(kurve.getUtoTmapping(i/n)*(l.length-1)))].art]);for(let k=0;k<7;k++)f.set([c.r,c.g,c.b],(i*7+k)*3)}
+      g.setAttribute("color",new THREE.BufferAttribute(f,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,depthTest:false,transparent:true}));m.renderOrder=rang;gruppe.add(m)}}
+  /* Augenblick: Lage von Ziel und Mond, Sonnenhöhe für die Helligkeit. Die Namen hängen auf dem Bildschirm darunter, egal wohin man schaut. */
   zeit({ziel,mond,sonne}){
     const m=ort(mond.alt,mond.az,1),nah=this.hofgrad>0&&m.angleTo(ort(ziel.alt,ziel.az,1))/DEG<this.hofgrad;
     this.hof.visible=mond.alt>0&&this.hofgrad>0;this.hof.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),m);this.hof.material.color.set(nah?FARBE.verdeckt:0xd9cf9a);
-    this.ziel.visible=this.name.visible=ziel.alt>-2;this.ziel.position.copy(ort(ziel.alt,ziel.az));this.name.position.copy(ort(ziel.alt-6,ziel.az));
-    this.mond.visible=this.mondname.visible=mond.alt>0;this.mond.position.copy(ort(mond.alt,mond.az));this.mondname.position.copy(ort(mond.alt-4.5,mond.az));this.mond.material.opacity=.35+.65*mond.hell;
+    this.ziel.visible=this.name.visible=ziel.alt>-2;this.ziel.position.copy(ort(ziel.alt,ziel.az));this.name.position.copy(this.ziel.position);
+    this.mond.visible=this.mondname.visible=mond.alt>0;this.mond.position.copy(ort(mond.alt,mond.az));this.mondname.position.copy(this.mond.position);this.mond.material.opacity=.35+.65*mond.hell;
     this.sonne=sonne;this.licht()}
   /* Halbmesser des Kreises um den Mond in Grad, 0 ohne Kreis. Danach zeit() aufrufen. */
   kreis(grad){
@@ -82,13 +84,17 @@ export class Himmel{
     const abstand=()=>{const[a,b]=[...f.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
     c.addEventListener("pointerdown",e=>{c.setPointerCapture(e.pointerId);f.set(e.pointerId,{x:e.clientX,y:e.clientY});zug=0;if(f.size===2)weit=abstand();c.style.cursor="grabbing"});
     c.addEventListener("pointermove",e=>{const p=f.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
-      if(f.size===1){if(this.folgt){zug+=Math.hypot(dx,dy);if(zug<6)return;this.beiZug?.()}const g=this.fov/c.clientHeight;this.schaue(this.az-dx*g/Math.max(.35,Math.cos(this.alt*DEG)),this.alt+dy*g)}
+      if(f.size===1){if(this.haelt){zug+=Math.hypot(dx,dy);if(zug<6)return;this.beiZug?.()}const g=this.fov/c.clientHeight;this.schaue(this.az-dx*g/Math.max(.35,Math.cos(this.alt*DEG)),this.alt+dy*g)}
       else if(f.size===2){const w=abstand();if(w>0&&weit>0)this.schaue(this.az,this.alt,this.fov*weit/w);weit=w}});
     for(const n of["pointerup","pointercancel"])c.addEventListener(n,e=>{f.delete(e.pointerId);if(f.size<2)weit=0;if(!f.size)c.style.cursor="grab"});
     c.addEventListener("wheel",e=>{e.preventDefault();this.schaue(this.az,this.alt,this.fov*Math.exp(Math.max(-60,Math.min(60,e.deltaY*(e.deltaMode?20:1)))*.0025))},{passive:false});
-    c.addEventListener("keydown",e=>{const t={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5],"+":[0,0,.9],"-":[0,0,1.1]}[e.key];if(!t)return;e.preventDefault();e.stopPropagation();if(this.folgt&&!t[2])this.beiZug?.();this.schaue(this.az+t[0],this.alt+t[1],this.fov*(t[2]||1))})}
-  passe(){const b=this.el.clientWidth,h=this.el.clientHeight;if(!b||!h)return;this.renderer.setSize(b,h,false);this.camera.aspect=b/h;this.male()}
-  male(){
+    c.addEventListener("keydown",e=>{const t={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,5],ArrowDown:[0,-5],"+":[0,0,.9],"-":[0,0,1.1]}[e.key];if(!t)return;e.preventDefault();e.stopPropagation();if(this.haelt&&!t[2])this.beiZug?.();this.schaue(this.az+t[0],this.alt+t[1],this.fov*(t[2]||1))})}
+  passe(){const b=this.el.clientWidth,h=this.el.clientHeight;if(!b||!h)return;this.renderer.setSize(b,h,false);this.camera.aspect=b/h;this.zeichne();this.nach()}
+  /* Höchstens einmal je Bild des Bildschirms. */
+  male(){if(!this.bald)this.bald=requestAnimationFrame(()=>{this.bald=0;this.zeichne();this.nach()})}
+  /* Firefox erneuert manchmal nur einen Teil des Bildes, der Rest bleibt vom vorigen Blick stehen. Deshalb nach jeder Änderung zweimal nachzeichnen. */
+  nach(){clearTimeout(this.spaeter);this.spaeter=setTimeout(()=>{this.zeichne();this.spaeter=setTimeout(()=>this.zeichne(),350)},60)}
+  zeichne(){
     /* Im Hochformat gilt der Winkel für die Breite, sonst wäre kaum etwas zu sehen. */
     /* Über 60° rückt das Auge aus der Mitte nach hinten, ab 120° bis an den Rand der Kugel. Das ist die stereografische Abbildung von Stellarium und zeigt mehr als den halben Himmel. */
     const k=Math.max(0,Math.min(1,(this.fov-60)/60)),f=this.fov*DEG/2,halb=Math.sin(f)/(k+Math.cos(f)),gross=Math.max(.45,Math.min(3,this.fov/55));

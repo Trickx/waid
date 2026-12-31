@@ -462,9 +462,10 @@ menueLink.find(a=>a.href.includes("?nullen")).addEventListener("click",e=>{e.pre
 menueLink.find(a=>a.href.includes("?sequenz")).addEventListener("click",e=>{e.preventDefault();SEQ.oeffne()});
 menueLink.find(a=>a.href.includes("?flip")).addEventListener("click",e=>{e.preventDefault();FLIP.oeffne()});
 menueLink.find(a=>a.href.includes("?ort")).addEventListener("click",e=>{e.preventDefault();ORT.oeffne()});
+menueLink.find(a=>a.href.includes("?panorama")).addEventListener("click",e=>{e.preventDefault();PANO.einstellungen()});
 menueLink.find(a=>a.href.includes("?zugang")).addEventListener("click",e=>{e.preventDefault();ZUGANG.oeffne()});
 neuLink.addEventListener("click",e=>{e.preventDefault();neueSession()});
 const neueSession=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null,nullen:null,genullt:null,abw:null})});
 function los(){hole().then(()=>{verbinde();setTimeout(plane,1500)});zeige()}
 starteSeite(los);
-if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("fokussieren"))MASKE.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();else if(Q.has("sequenz"))SEQ.oeffne();else if(Q.has("flip"))FLIP.oeffne();else if(Q.has("parken"))MONT.oeffne();else if(Q.has("nullen"))NULLEN.oeffne();else if(Q.has("ort"))ORT.oeffne();else if(Q.has("zugang"))ZUGANG.oeffne();else if(Q.has("neu"))neueSession();
+if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("fokussieren"))MASKE.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();else if(Q.has("sequenz"))SEQ.oeffne();else if(Q.has("flip"))FLIP.oeffne();else if(Q.has("parken"))MONT.oeffne();else if(Q.has("nullen"))NULLEN.oeffne();else if(Q.has("ort"))ORT.oeffne();else if(Q.has("panorama"))PANO.einstellungen();else if(Q.has("zugang"))ZUGANG.oeffne();else if(Q.has("neu"))neueSession();

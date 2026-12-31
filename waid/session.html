@@ -123,11 +123,22 @@
   <p id="orthinweis" role="status"></p><div class="knoepfe"><button type="button" id="ortzu">Schließen</button><button type="button" id="ortja" class="haupt">Speichern und wählen</button></div></dialog>
 <dialog id="panofenster" class="popup" aria-labelledby="panotitel"><h2 id="panotitel" tabindex="-1" autofocus></h2>
   <p class="problem" id="panofehler" role="alert" hidden></p>
-  <div id="panofeld" class="rot"><span id="panoleer" role="status"></span></div>
-  <div id="panosteuer" hidden><input type="range" id="panozeit" min="0" max="1" step="1" aria-label="Uhrzeit"><button type="button" id="panoganz">Ganze Nacht</button><button type="button" id="panoziel" aria-pressed="false" title="Hält das Ziel in der Bildmitte, auch beim Verschieben der Uhrzeit. Selbst drehen löst es">Ziel zentrieren</button><label id="panohofzeile" title="Kreis mit diesem Abstand um den Mond. Orange: Das Ziel steht darin"><span id="panohoftext"></span><input type="range" id="panohof" min="0" max="120" step="1" aria-label="Kreis um den Mond, Abstand in Grad"></label></div>
-  <p id="panowerte"></p><p id="panotext"></p>
+  <div id="panobuehne"><div id="panofeld" class="rot"><span id="panoleer" role="status"></span></div>
+  <div id="panosteuer" hidden><div id="panoleiste"><b id="panobahn"></b><b id="panobereich"></b><input type="range" id="panozeit" min="0" max="1" step="1" aria-label="Uhrzeit">
+    <input type="range" class="panomarke" id="panovon" min="0" max="1" step="5" aria-label="Beginn des Zeitraums" title="Beginn des Zeitraums"><input type="range" class="panomarke" id="panobis" min="0" max="1" step="5" aria-label="Ende des Zeitraums" title="Ende des Zeitraums"></div><div id="panoskala" aria-hidden="true"></div><div id="panolegende"></div></div></div>
+  <div id="panoseite"><div id="panoblick" hidden><button type="button" id="panoganz">Ganze Nacht</button><button type="button" id="panoziel" aria-pressed="false" title="Hält das Ziel in der Bildmitte, auch beim Verschieben der Uhrzeit. Selbst drehen löst es">Ziel zentrieren</button></div>
+    <dl id="panowerte" hidden></dl><ul id="panozeiten" aria-label="Wann das Ziel zu sehen ist" hidden></ul>
+    <p id="panotext"></p></div>
+  <div class="knoepfe"><button type="button" id="panobest" hidden title="Wählt den längsten Zeitraum, in dem es dunkel ist, das Ziel über 30° steht, die Sicht frei ist und der gewählte Mondabstand eingehalten wird">Auswahl auf beste Zeit</button><button type="button" id="panoplan" class="haupt" title="Speichert Startzeit und Anzahl der Lights aus der Auswahl im Plan und stellt sie in INDIGO ein" hidden>In Planung übernehmen</button><button type="button" id="panozu">Schließen</button><button type="button" id="panoeauf">Einstellungen</button></div></dialog>
+<dialog id="panoeinst" class="popup" aria-labelledby="panoetitel"><h2 id="panoetitel" tabindex="-1" autofocus>Panorama</h2>
+  <section><p class="problem" id="panoefehler" role="alert" hidden></p><p id="panostand" role="status"></p>
+    <div id="panoliste" hidden><p>In dem Ordner liegen mehrere Landschaften. Welche soll Waid nehmen?</p><div id="panolistenfeld"></div></div>
+    <label id="panodrehfeld" hidden>Drehung in °<input id="panodreh" inputmode="decimal"><small>angle_rotatez aus der landscape.ini. Bei 0 ist der linke Bildrand Osten.</small></label>
+    <div id="panohilfe"><h3>Landschaft aus Stellarium</h3><p>Wähle den Ordner, in dem die landscape.ini und das Panoramabild liegen. Waid prüft den Inhalt und legt eine eigene Kopie ab. Sie gilt für alle Geräte, der Ordner wird danach nicht mehr gebraucht.</p>
+      <p id="panoort"></p><p>Ohne Stellarium geht auch ein einzelnes 360°-Bild, doppelt so breit wie hoch. Hindernisse erkennt Waid nur bei durchsichtigem Himmel, also in PNG oder WebP.</p></div></section>
+  <input type="file" id="panoordner" webkitdirectory hidden>
   <input type="file" id="panodatei" multiple accept="image/png,image/webp,image/jpeg,.ini" hidden>
-  <div class="knoepfe"><button type="button" id="panozu">Schließen</button><label id="panodrehfeld" title="angle_rotatez aus der landscape.ini. 0: Der linke Bildrand ist Osten" hidden>Drehung in °<input id="panodreh" inputmode="decimal"></label><button type="button" id="panoweg" hidden>Löschen</button><button type="button" id="panowahl"></button></div></dialog>
+  <div class="knoepfe"><button type="button" id="panoezu">Schließen</button><button type="button" id="panoweg" hidden>Löschen</button><button type="button" id="panobild">Einzelnes Bild</button><button type="button" id="panowahl" class="haupt">Ordner wählen</button></div></dialog>
 <dialog id="zugfenster" class="popup" aria-labelledby="zugtitel"><h2 id="zugtitel" tabindex="-1" autofocus>Passwortschutz</h2>
   <p class="problem" id="zugfehler" role="alert" hidden></p>
   <section><form id="zugform"></form></section>

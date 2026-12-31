@@ -19,11 +19,15 @@ function mond(t){
   return{ra,dec,h:h-par*Math.cos(h*rad),hell:(1-Math.cos(b)*Math.cos(l-sonnenlaenge(t)))/2}}
 const mondAbstand=(p,t)=>{const m=mond(t);return abstand(m.ra,m.dec,p.ra,p.dec)};
 const SCHMAL=/^(?!.*LPS).*(\bNB|\bH-?a(lpha)?\b|O-?III|\bO3\b|S-?II|\bS2\b|dual|duo|tri-?band|l-?(extreme|enhance|ultimate|para)|colou?r ?magic|\bD[12]\b|SV220|schmal|narrow|\d ?nm)/i;
-/* Mond während der Lights: Je heller, desto weiter weg sollte er sein. Faustwerte bei Vollmond: 90°, mit Schmalbandfilter 45°.
-   Steht er dann nicht am Himmel, ist nah null. */
+/* So weit sollte der Mond weg sein, nach „Moon Avoidance“ aus ACP, wie es auch N.I.N.A. nutzt: bei Vollmond 120°, 14 Tage davor oder danach die Hälfte.
+   Mit Schmalbandfilter 60° und 7 Tage. Eine sehr schmale Sichel stört nicht. */
+function mondSoll(hell,eng){
+  if(hell<.05)return 0;const tage=(1-Math.acos(1-2*Math.min(1,hell))/Math.PI)*14.765,[weit,breite]=eng?[60,7]:[120,14];
+  return weit/(1+(tage/breite)**2)}
+/* Mond während der Lights. Steht er dann nicht am Himmel, ist nah null. */
 function mondLage(p,a){
   const zeit=[];for(let i=0;i<=24;i++)zeit.push(a.start+(a.ende-a.start)*i/24);
-  const hell=mond((a.start+a.ende)/2).hell,da=zeit.filter(t=>mond(t).h>0),eng=!!filterrad()&&SCHMAL.test(p.filter||filterJetzt()),nah=da.length?Math.min(...da.map(t=>mondAbstand(p,t))):null,soll=(eng?45:90)*hell;
+  const hell=mond((a.start+a.ende)/2).hell,da=zeit.filter(t=>mond(t).h>0),eng=!!filterrad()&&SCHMAL.test(p.filter||filterJetzt()),nah=da.length?Math.min(...da.map(t=>mondAbstand(p,t))):null,soll=mondSoll(hell,eng);
   return{hell,eng,nah,soll,stoert:nah!==null&&nah<soll}}
 function pruefMond(c,p,a){
   const m=mondLage(p,a),lauf=a.mond.flatMap(([x,y])=>[[x,"auf"],[y,"unter"]]).filter(([t])=>t>a.n.a&&t<a.n.b&&t>Math.min(a.n.von,a.start)&&t<Math.max(a.n.bis,a.ende)).map(([t,w])=>`um ${uhr(t)} ${w}`),wann=lauf.length?"Er geht "+lauf.join(" und ")+". ":"";
