@@ -113,7 +113,8 @@
   <p id="seqhinweis" role="status"></p><div class="knoepfe"><button type="button" id="seqzu">Schließen</button><button type="button" id="seqreset">Auf Vorlage zurücksetzen</button></div></dialog>
 <dialog id="flipfenster" class="popup" aria-labelledby="fliptitel"><h2 id="fliptitel" tabindex="-1" autofocus>Flip-Test</h2>
   <p>Meridian-Flip bei Tag, wie nachts, nur ohne Guiding und Plate Solve. Die Testbilder werden nicht gespeichert.</p>
-  <section tabindex="0" aria-label="Ablauf und Ergebnis"><ul id="flipliste" class="liste"></ul></section>
+  <label id="flipzeile">Durchgänge nacheinander<input id="flipmal" type="number" inputmode="numeric" min="1" max="10" step="1" value="1"></label>
+  <section tabindex="0" aria-label="Ablauf und Ergebnis"><ul id="fliplaeufe" class="liste" hidden></ul><h3 id="flipjetzt" hidden></h3><ul id="flipliste" class="liste"></ul></section>
   <p id="fliphinweis" role="status"></p><div class="knoepfe"><button type="button" id="flipzu">Schließen</button><button type="button" id="flipablauf">Ablauf</button><button type="button" id="flipknopf" class="haupt">Test starten</button></div></dialog>
 <dialog id="ortfenster" class="popup" aria-labelledby="orttitel"><h2 id="orttitel" tabindex="-1" autofocus>Ort und Zeit</h2>
   <p class="problem" id="ortfehler" role="alert" hidden></p>
@@ -135,7 +136,7 @@
   <section><p id="mitfehler" class="problem" role="alert" hidden></p><form id="mitform" autocomplete="off"></form></section>
   <p id="mithinweis" role="status"></p><div class="knoepfe"><button type="button" data-mt="zu">Schließen</button><button type="button" data-mt="test">Testnachricht</button><button type="button" data-mt="sichern" class="haupt">Speichern</button></div></dialog>
 <dialog id="montfenster" class="popup" aria-labelledby="monttitel"><h2 id="monttitel" tabindex="-1" autofocus>Montierung parken</h2>
-  <section><p id="montfehler" class="problem" role="alert" hidden></p><label>Parkposition<select id="montart"></select><small>Sequenzen parken weiter in der Parkposition, die in INDIGO steht.</small></label><div id="monttun"></div></section>
+  <section><p id="montfehler" class="problem" role="alert" hidden></p><label>Parkposition<select id="montart"></select><small>Sequenzen parken weiter in der Parkposition, die in INDIGO steht.</small></label><div id="monttun"></div><p id="montabw" hidden></p></section>
   <p id="monthinweis" role="status"></p><div class="knoepfe"><button type="button" id="montzu">Schließen</button><button type="button" data-mont="STOPP">Stopp</button></div></dialog>
 <dialog id="nullfenster" class="popup" aria-labelledby="nulltitel"><h2 id="nulltitel" tabindex="-1" autofocus>Montierung nullen</h2>
   <section><p id="nullfehler" class="problem" role="alert" hidden></p><ol id="nullliste"></ol></section>
@@ -177,6 +178,7 @@
 <script src="/panorama.js"></script>
 <script src="/zugang.js"></script>
 <script src="/neustart.js"></script>
+<script src="/abweichung.js"></script>
 <script src="/mitteilungen.js"></script>
 <script src="/sequenz.js"></script>
 <script src="/flip.js"></script>

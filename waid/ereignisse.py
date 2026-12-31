@@ -3,7 +3,7 @@
 
 Jede Zeile hat „zeit“ und „art“, der Rest hängt von der Art ab. Was unbekannt ist, fehlt. Geschrieben wird in STATE_DIRECTORY,
 speicher_helfer.py legt daneben eine Kopie zu den anderen Protokollen auf das Speicherziel. Arten:
-waid, indigo, aufnahme_start, objekt, bild, aufnahme_ende, autofokus, guiding, flip, montierung, kuehlung, hinweis, stoerung, entwarnung."""
+waid, indigo, aufnahme_start, objekt, bild, aufnahme_ende, autofokus, guiding, flip, platesolve, montierung, kuehlung, hinweis, stoerung, entwarnung."""
 import datetime
 import json
 import os

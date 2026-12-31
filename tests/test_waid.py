@@ -97,6 +97,13 @@ def ruf(pfad, daten=None, **kopf):
         with urllib.request.urlopen(urllib.request.Request(BASIS + pfad, daten, kopf)) as r: return r.status, r.read().decode()
     except urllib.error.HTTPError as e: return e.code, e.read().decode()
 
+def kappe():
+    """Trennt alle offenen Verbindungen. Eine kurze kann gerade schon von selbst zugegangen sein."""
+    for l in list(Falsch.leitungen):
+        try: l.connection.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+
+
 def m_werte(m): return {k for l in Falsch.leitungen for k in welt}
 
 def ruf_json(pfad, d, **kopf):
@@ -319,7 +326,7 @@ class T(unittest.TestCase):
             los(); rundruf("CCD_COOLER", ON=False, OFF=True); s = self.fertig(K); self.assertEqual(s["phase"], "fehler"); self.assertIn("beim Abkühlen ausgeschaltet", s["text"])
             los(); self.sag("Waid: Rampe angehalten"); s = self.fertig(K); self.assertEqual(s["phase"], "angehalten"); self.assertIn("Angehalten", s["text"])
             los(); self.sag("Waid: waermen auf 10 Grad"); time.sleep(.1); s = self.kstand(); self.assertEqual((s["laeuft"], s["art"]), (True, "waermen"))  # die neue Rampe löst die alte ab
-            los(); [l.connection.shutdown(socket.SHUT_RDWR) for l in list(Falsch.leitungen)[-1:]]; self.ziele(1, 0, -1, -2); self.assertTrue(K.RAMPE.laeuft); self.assertEqual(self.kstand()["ziel"], -10)  # Verbindung bricht ab, Waid verbindet neu
+            los(); kappe(); self.ziele(1, 0, -1, -2); self.assertTrue(K.RAMPE.laeuft); self.assertEqual(self.kstand()["ziel"], -10)  # Verbindung bricht ab, Waid verbindet neu
             K.RAMPE.aus.set(); time.sleep(.15); K.RAMPE = K.Rampe(); K.RAMPE.starte(); self.assertTrue(self.warte(lambda: K.RAMPE.laeuft)); s = self.kstand(); self.assertEqual((s["art"], s["ziel"], s["eigen"]), ("kuehlen", -10, True))  # Waid startet mitten in der Rampe neu
     @contextlib.contextmanager
     def fokus(self):
@@ -357,7 +364,7 @@ class T(unittest.TestCase):
             self.assertEqual(ruf_json("/autofokus", {"COUNT": 1, "EXPOSURE": 1, "FOKUS": 1}, Origin="https://boese.example")[0], 403)
     def test_autofokus_verbindung(self):
         with self.fokus() as m:
-            reisse = lambda: [l.connection.shutdown(socket.SHUT_RDWR) for l in Falsch.leitungen[-1:]]
+            reisse = kappe
             rundruf("AGENT_START_PROCESS", "Busy", FOCUSING=True); self.messe((900, 5), (950, 3)); self.assertTrue(self.warte(lambda: len(m.proben) == 2)); reisse()
             self.assertTrue(self.warte(lambda: not m.verbunden)); self.assertTrue(self.warte(lambda: m.verbunden)); self.messe((1000, 2), ab=3); self.assertTrue(self.warte(lambda: len(m.proben) == 3))
             rundruf("AGENT_START_PROCESS", "Ok", FOCUSING=False); self.assertTrue(self.warte(lambda: self.stand().get("af"))); server.aendere_stand({"af": None})  # lief weiter: zählt
@@ -1025,6 +1032,8 @@ class T(unittest.TestCase):
                 for s in ("Busy", "Ok"): v[B.BILD] = e(s, IMAGE="/blob/0x1.fits"); k.ereignis(v, B.BILD, 100.0)
             aus = [types.SimpleNamespace(returncode=0, stdout=b'{"groesse": 3.5, "sterne": 900, "himmel": 300}', stderr=b"")]; B.subprocess.run = lambda *a, **k: aus[0]
             fertig(); self.assertEqual(zeilen(), []); k.rechne(); self.assertEqual(zeilen(), [{"art": "bild", "objekt": "M 33", "belichtung": 60, "hfd_px": 3.5, "hfd_bogensekunden": 3.5, "sterne": 900, "himmel": 300, "rms": .5, "sensor": -10}]); self.assertFalse({"umstand", "rms", "fehler"} & set(k.bilder[-1]))
+            # Bilder des Flip-Tests entstehen bei Tag mit Deckel und zählen nicht
+            v[K, "CCD_LOCAL_MODE"] = e(OBJECT="Flip-Test"); fertig(); self.assertIsNone(k.auftrag); v[K, "CCD_LOCAL_MODE"] = e(OBJECT="M 33")
             # Dateiname und Filtername gehören zum Bild, ein alter Name nicht
             v[B.FILTER] = e(SLOT_2=True); v[B.RAD] = e(SLOT_NAME_1="Ha", SLOT_NAME_2="L-Pro")
             for name, wann, soll in (("/bilder/M33_001.fits", 98.0, "M33_001.fits"), (None, 0, None), ("/bilder/alt.fits", 80.0, None), ("None", 99.0, None)):
@@ -1165,6 +1174,35 @@ class T(unittest.TestCase):
         n = {"schritt": 2, "mont": "Mount SynScan", "wahl": [["Mount Agent", "FILTER_MOUNT_LIST", "Mount SynScan"]], "direkt": [], "zeit": 1}
         self.assertEqual(ruf_json("/session/stand", {"nullen": n, "genullt": 5})[0], 200); self.assertEqual(json.loads(ruf("/session/stand")[1])["nullen"], n)
         self.assertEqual(ruf_json("/session/stand", {"nullen": 3})[0], 400); self.assertEqual(ruf_json("/session/stand", {"nullen": None, "genullt": None})[0], 200)
+
+    def test_abweichung(self):
+        """Plate Solve gegen Montierung: gemessen wird vor dem Sync, der erste seit dem Verbinden bleibt stehen, SynScan mit Schrittzähler."""
+        import abweichung as A, bildkontrolle as B, telescopius
+        stand, buch = {}, []; ind = telescopius.Indigo.__new__(telescopius.Indigo); ind.puffer, ind.werte, ind.meldungen, ind.rest = "", {}, [], b""
+        a = A.Abweichung(lambda: dict(stand), lambda teil: [stand.pop(k, None) if v is None else stand.__setitem__(k, v) for k, v in teil.items()], lambda art, **w: buch.append((art, w)))
+        k = B.Kontrolle(); k.abweichung = a; ind.bei = lambda f: k._hoere(ind.werte, f)
+        def sende(g, n, state="Ok", neu=False, **i): ind._nimm(json.dumps({("def" if neu else "set") + "NumberVector": {"device": g, "name": n, "state": state, "items": [{"name": x.replace("_leer", " "), "value": v} for x, v in i.items()]}}).encode())
+        M, P, W = "Mount Agent", "Platesolver Agent", "AGENT_PLATESOLVER_WCS"
+        def verbinde(name):
+            ind.werte.clear(); a.neu()
+            sende(M, "FILTER_MOUNT_LIST", neu=True, NONE=False, **{name: True}); sende(M, "MOUNT_EQUATORIAL_COORDINATES", neu=True, RA=5.2, DEC=20.5); sende(M, "MOUNT_SIDE_OF_PIER", neu=True, EAST=False, WEST=True)
+            sende(M, "MOUNT_GEOGRAPHIC_COORDINATES", neu=True, LATITUDE=50.0); sende(P, "AGENT_START_PROCESS", neu=True, CENTER=False); sende(P, W, neu=True, STATE=0, RA=1.0, DEC=1.0, WIDTH=2.0, EPOCH=2000)
+        def loese(ra=5.0, dec=20.0, prozess="Busy", ende="Ok", **mehr):
+            sende(P, "AGENT_START_PROCESS", prozess, CENTER=True); sende(P, W, "Busy", STATE=5); sende(P, W, "Busy", STATE=1); sende(P, W, "Busy", STATE=2, WIDTH=0)
+            if ende == "Ok":
+                sende(P, W, "Busy", STATE=3, RA=ra, DEC=dec, WIDTH=2.0, **mehr); sende(M, "MOUNT_EQUATORIAL_COORDINATES", RA=ra, DEC=dec); sende(P, W, "Busy", STATE=4); sende(M, "MOUNT_EQUATORIAL_COORDINATES", RA=ra + .001, DEC=dec)
+            sende(P, W, ende, STATE=0); sende(P, "AGENT_START_PROCESS", ende, CENTER=False)
+        verbinde("Mount iOptron"); loese(ende="Alert"); loese(prozess="Ok"); loese(EPOCH=0); self.assertEqual(stand, {})  # nicht gelöst, Bild von Hand, anderes Bezugssystem
+        verbinde("Mount iOptron"); loese(); e = stand["abw"]["erster"]; self.assertEqual((e["ra"], e["dec"], "zaehler" in e, len(buch)), (3.0, .5, False, 1)); self.assertEqual(stand["abw"]["letzter"], e)
+        loese(); self.assertEqual(stand["abw"]["erster"], e); self.assertEqual((stand["abw"]["letzter"]["ra"], stand["abw"]["letzter"]["dec"]), (.015, 0)); self.assertEqual([w["erster"] for _, w in buch], [True, False])
+        verbinde("Mount iOptron"); self.assertEqual(stand["abw"]["erster"], e)  # nur Waid war weg
+        stand["abw"]["erster"] = {**e, "t": e["t"] - 86400000}; loese(); self.assertEqual(stand["abw"]["erster"]["ra"], 3.0); self.assertGreaterEqual(stand["abw"]["erster"]["t"], e["t"])  # neue Nacht
+        sende(M, "FILTER_MOUNT_LIST", "Busy", **{"Mount iOptron": False}); self.assertIn("abw", stand); sende(M, "FILTER_MOUNT_LIST", NONE=True); self.assertNotIn("abw", stand)
+        verbinde("Mount iOptron"); loese(dec=88.0); self.assertNotIn("abw", stand); verbinde("Mount iOptron"); loese(ra=23.9); self.assertEqual(stand["abw"]["erster"]["ra"], 79.5)  # über 0 h hinweg
+        verbinde("Mount SynScan"); sende(M, "MOUNT_RAW_COORDINATES", neu=True, RA=5.2, DEC=20.5); loese(); self.assertEqual(stand["abw"]["erster"]["zaehler"], {"ra": 3.0, "dec": -.5}); loese(); self.assertEqual(stand["abw"]["letzter"]["zaehler"]["ra"], 3.0)  # der Sync ändert den Zähler nicht
+        verbinde("Mount SynScan"); sende(M, "MOUNT_RAW_COORDINATES", neu=True, RA=5.2, DEC=20.5); sende(P, "AGENT_START_PROCESS", "Busy", SOLVE=True); sende(P, W, "Busy", STATE=2); sende(P, W, RA=5.0, DEC=20.0, STATE=0); self.assertEqual(buch[-1][1]["abweichung_ra"], 3.0)  # Lösen ohne Sync
+        for roh, wahr, ost, soll in (((5, 20), (5, 20), True, (0, 0)), ((5, 20), (17, 20), True, (0, -140)), ((5.1, 80), (17, 85), False, (1.5, 15))): erg = A.zaehler(*roh, *wahr, ost); self.assertEqual(erg and (erg["ra"], erg["dec"]), soll if abs(soll[1]) <= 100 else None)
+        self.assertIn("/abweichung.js", ruf("/session")[1]); self.assertIn("ABW.punkte", ruf("/neustart.js")[1]); self.assertEqual(ruf_json("/session/stand", {"abw": {"mont": "x"}})[0], 200); self.assertEqual(ruf_json("/session/stand", {"abw": None})[0], 200)
 
     def test_geraete(self):
         """Kacheln der Geräteseite: Datei und Platz sind da, das gemerkte Setup bleibt auf dem Server."""

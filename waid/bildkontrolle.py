@@ -15,6 +15,7 @@ import time
 
 if __name__ == "__main__":  # „python3 -I“ nimmt den eigenen Ordner nicht in den Suchpfad auf
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import abweichung  # noqa: E402
 import helligkeit  # noqa: E402
 import telescopius  # noqa: E402
 
@@ -23,7 +24,8 @@ START, BILD = (KAMERA, "AGENT_START_PROCESS"), (KAMERA, "CCD_IMAGE")
 FILTER, SEQUENZ = (KAMERA, "AGENT_WHEEL_FILTER"), ("Scripting Agent", "SEQUENCE_STATE")
 ORT = "Mount Agent", "MOUNT_EQUATORIAL_COORDINATES"
 DATEI, RAD = (KAMERA, "CCD_IMAGE_FILE"), (KAMERA, "WHEEL_SLOT_NAME")
-FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN"), ORT, DATEI, RAD
+FRAGEN = START, BILD, FILTER, SEQUENZ, (KAMERA, "CCD_FRAME_TYPE"), (KAMERA, "AGENT_IMAGER_BATCH"), (KAMERA, "CCD_LENS_FOV"), (KAMERA, "CCD_GAIN"), ORT, DATEI, RAD, (KAMERA, "CCD_LOCAL_MODE")
+FLIPTEST = "Flip-Test"  # Objektname in flip.js: Die Bilder entstehen bei Tag mit Deckel und zählen nicht
 FLIPBILD = .11      # Sekunden: Dieses Bild löst in der Nachtsequenz nur den Flip aus, siehe nachtsequenz.js
 NACHT = 14 * 3600   # so weit reicht der Verlauf zurück
 HOECHSTENS = 2000   # Bilder im Verlauf
@@ -128,6 +130,7 @@ class Kontrolle:
         self.auftrag, self.rechnet, self.vorher, self.serie = None, False, None, 0.0
         self.bei_light = None  # bekommt Pfad, Belichtung und Ort der Montierung jedes fertigen Lights
         self.datei = None  # Name der zuletzt gespeicherten Datei und wann
+        self.abweichung = None  # hört auf derselben Verbindung mit, siehe abweichung.py
         self.umstand, self.bei_bild = None, None  # fragt beim fertigen Bild den Stand der Anlage ab, und bekommt ihn mit den Messwerten zurück
         self.erstes, self.anderes = None, None  # Sterne des ersten Bildes, und eines, das nicht dazu passt
         try:
@@ -178,6 +181,8 @@ class Kontrolle:
         self.vorher = zustand
         # Das letzte Bild kann kurz nach dem Ende der Serie kommen.
         if zustand != "Ok" or vorher in (None, "Ok") or not self.serie or jetzt - self.serie > 3 or i(START[1], "FOCUSING") is True or i("CCD_FRAME_TYPE", "LIGHT") is not True:
+            return
+        if i("CCD_LOCAL_MODE", "OBJECT") == FLIPTEST:
             return
         if abs((_zahl(i("AGENT_IMAGER_BATCH", "EXPOSURE")) or 0) - FLIPBILD) < 1e-6:
             return
@@ -273,17 +278,27 @@ class Kontrolle:
             self.neu.clear()
             self.rechne()
 
+    def _hoere(self, w, f):
+        self.ereignis(w, f)
+        if self.abweichung:
+            try:
+                self.abweichung.ereignis(w, f, int(time.time() * 1000))
+            except (OSError, ValueError, TypeError, AttributeError) as e:  # die Bildkontrolle geht vor
+                sys.stderr.write(f"Abweichung: {e!r}\n")
+
     def _lauf(self):
         while not self.aus.is_set():
             ind = None
             try:
                 ind = telescopius.Indigo()
-                ind.bei = lambda f: self.ereignis(ind.werte, f)
+                ind.bei = lambda f: self._hoere(ind.werte, f)
+                if self.abweichung:
+                    self.abweichung.neu()
                 self.vorher, gefragt = None, 0.0
                 while not self.aus.is_set():
                     if time.monotonic() - gefragt >= 2:  # INDIGO trennt, wer 5 s lang nichts sendet
                         gefragt = time.monotonic()
-                        for f in FRAGEN:
+                        for f in dict.fromkeys(FRAGEN + (abweichung.FRAGEN if self.abweichung else ())):
                             if f == START or f not in ind.werte:
                                 ind._sende({"getProperties": {"version": 512, "client": "Waid", "device": f[0], "name": f[1]}})
                     ind._lies(1, 1, lambda: False)

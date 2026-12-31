@@ -123,8 +123,10 @@ function punkt(){
   else if((frisch((S.pa||{}).zeit)||frisch((S.haken||{})[3]))&&/SynScan/i.test(gewaehlt(MON,"FILTER_MOUNT_LIST")||"")){
     if(abw()&&daneben()<=1)c.ok("Schrittzähler stimmt","Abweichung "+komma(daneben())+"° laut Platesolving.");
     else if(abw())c.warn(`Schrittzähler liegt ${komma(daneben())}° daneben`,"Der Meridian-Flip käme zur falschen Zeit. Montierung nullen.",oeffne,"Nullen");
+    else if(ABW.zaehler())c.l.push(...ABW.punkte());
     else if(genullt())c.ok("Montierung genullt um "+uhr(S.genullt));
     else c.warn("Montierung noch nicht genullt","Nur nötig, wenn sie nicht am Himmelspol eingeschaltet wurde.",oeffne,"Nullen")}
+  else c.l.push(...ABW.punkte());
   return c.l}
 return{zeige,oeffne,aktiv,punkt,vergleiche,polstelle}
 })();

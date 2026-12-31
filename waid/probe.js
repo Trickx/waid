@@ -24,6 +24,7 @@ class Probe{
     d(GUI,"AGENT_GUIDER_SETTINGS","Number",{SPEED_RA:0,EXPOSURE:1,ANGLE:0,SIDE_OF_PIER:0,AGGRESSIVITY_RA:80,AGGRESSIVITY_DEC:80,I_GAIN_RA:0.5,I_GAIN_DEC:0.5,HYSTERESIS_AGGRESSIVENESS_RA:70,HYSTERESIS_AGGRESSIVENESS_DEC:70,HYSTERESIS_HYSTERESIS_RA:10,HYSTERESIS_HYSTERESIS_DEC:10,LINEAR_TREND_AGGRESSIVENESS_RA:80,LINEAR_TREND_AGGRESSIVENESS_DEC:80,RESIST_SWITCH_AGGRESSIVENESS_DEC:100,RESIST_SWITCH_FAST_THRESHOLD_DEC:0.6,PPEC_REACTIVE_GAIN_RA:60,PPEC_PREDICTION_GAIN_RA:50,PPEC_PERIOD_RA:0,MKGP_REACTIVE_GAIN_RA:60,MKGP_PREDICTION_GAIN_RA:50,MKGP_PERIOD_RA:0,MIN_ERROR:0,MIN_PULSE:0.01,MAX_PULSE:1,STACK:1,DITHERING_MAX_AMOUNT:1,DITHERING_SETTLE_TIME_LIMIT:60});for(const[a,l]of[["RA",["PPEC","MKGP"]],["DEC",["RESIST_SWITCH"]]])d(GUI,"AGENT_GUIDER_CORRECTION_MODE_"+a,"Switch",Object.fromEntries(["PI_CONTROLLER","HYSTERESIS","LINEAR_TREND",...l].map((n,i)=>[n,!i])));d(GUI,"AGENT_GUIDER_DEC_MODE","Switch",{BOTH:true,NORTH:false,SOUTH:false,NONE:false});d(GUI,"AGENT_GUIDER_MOUNT_COORDINATES","Number",{SIDE_OF_PIER:1});d(GUI,"AGENT_GUIDER_STATS","Number",{PHASE:9,FRAME:0,SNR:0,RMSE_RA_S:0,RMSE_DEC_S:0,RMSE_RA:0,RMSE_DEC:0,DRIFT_RA_S:0,DRIFT_DEC_S:0,DITHERING:0});d(GUI,"CCD_LENS_FOV","Number",{PIXEL_SCALE_WIDTH:.00179});
     const F=(Q.get("filter")??"UV-IR-Cut,D1,D2").split(",").filter(Boolean);this.filter=F;d(KAM,"FILTER_WHEEL_LIST","Switch",F.length?{NONE:Q.get("rad")==="aus",Filterrad:Q.get("rad")!=="aus"}:{NONE:true});d(KAM,"AGENT_WHEEL_FILTER","Switch",Object.fromEntries(F.map((n,i)=>[i+1,!i])));
     d(KAM,"CCD_X_CCD_HEATER","Number",{POWER:2});d(KAM,"CCD_X_CCD_FAN","Number",{FAN_SPEED:1});d(KAM,"CCD_JPEG_SETTINGS","Number",{QUALITY:90,TARGET_BACKGROUND:.25,CLIPPING_POINT:-2.8,REFERENCE_CHANNEL:0});d(KAM,"CCD_PREVIEW","Switch",{DISABLED:true,ENABLED:false,ENABLED_WITH_HISTOGRAM:false});d(MON,"MOUNT_MOTION_DEC","Switch",{NORTH:false,SOUTH:false});d(MON,"MOUNT_MOTION_RA","Switch",{WEST:false,EAST:false});d(MON,"MOUNT_SLEW_RATE","Switch",{GUIDE:true,CENTERING:false,FIND:false,MAX:false});d(MON,"MOUNT_SIDE_OF_PIER","Switch",{EAST:false,WEST:true});d(MON,"AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY","Number",{HA:18,DEC_JNOW:90});
+    if(Q.get("stoerung")==="grenze"){d(MON,"X_MOUNT_MERIDIAN_HANDLING","Switch",{STOP:true,FLIP:false});d(MON,"X_MOUNT_MERIDIAN_LIMIT","Number",{LIMIT:0})}
     d(GUI,"AGENT_START_PROCESS","Switch",{PREVIEW_1:false,CALIBRATION_AND_GUIDING:false,GUIDING:false});d(GUI,"AGENT_ABORT_PROCESS","Switch",{ABORT:false});
     d(PL,"AGENT_START_PROCESS","Switch",{SOLVE:false,PRECISE_GOTO:false,CALCULATE_PA_ERROR:false,RECALCULATE_PA_ERROR:false});
     this.az=.62;this.alt=-.41;d(PL,"AGENT_PLATESOLVER_PA_STATE","Number",{STATE:0,AZ_POLAR_ERROR:0,ALT_POLAR_ERROR:0,POLAR_ERROR:0,AZ_CORRECTION_CW:0,ALT_CORRECTION_UP:0,ACCURACY_WARNING:0});d(PL,"AGENT_PLATESOLVER_EXPOSURE","Number",{EXPOSURE:2});d(PL,"AGENT_PLATESOLVER_PA_SETTINGS","Number",{HA_MOVE:20});
@@ -43,6 +44,7 @@ class Probe{
     if(Q.get("stoerung")==="getrennt"){ // die Kamera wurde in A1 getrennt, INDIGO nimmt dann alle ihre Eigenschaften weg
       d(KAM,"FILTER_CCD_LIST","Switch",{NONE:true,Leitkamera:false,Hauptkamera:false},"Alert");for(const n in this.e[KAM])if(/^(CCD_|DSLR_)/.test(n))delete this.e[KAM][n]}
     if(Q.get("stoerung")==="wahl"){d(KAM,"FILTER_FOCUSER_LIST","Switch",{NONE:true,[box+" (focuser)"]:false,EAF:false});d(MON,"FILTER_MOUNT_LIST","Switch",{NONE:true,"Mount SynScan":false})}
+    if(Q.has("hem44")){d(MON,"FILTER_MOUNT_LIST","Switch",{NONE:false,"Mount iOptron":true});delete this.e[MON].MOUNT_RAW_COORDINATES}
     S={plan:{name:"Probeziel",ra:(lst()+22)%24,dec:35,pa:35,anzahl:4,zeit:20,dither:1,temp:-10,gain:100,offset:20,konfig:"Aufnahmen",weg:"serie"}};
     if(sg)S.geraete={kamera:"Hauptkamera",fokus:"EAF",montierung:"Mount SynScan",leitkamera:"Leitkamera",ausgang:"Mount SynScan (guider)",rad:"",box};
     if(Q.has("pa"))S.pa={zeit:Date.now(),fehler:Number(Q.get("pa"))};
@@ -81,6 +83,9 @@ class Probe{
     this.neu(g,PS,{STATE:6,AZ_POLAR_ERROR:this.az,ALT_POLAR_ERROR:this.alt,POLAR_ERROR:Math.hypot(this.az,this.alt),AZ_CORRECTION_CW:+(this.az>0),ALT_CORRECTION_UP:+(this.alt>0)},"Ok");
     const l=this.e[MON].AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY.i,ra=sternzeit(Date.now(),10)-l.HA,[r,t]=(Q.get("zaehler")||"0,0").split(",").map(Number); // &zaehler=RA in h,Dec in °: so weit liegt der Schrittzähler daneben
     this.neu(MON,"MOUNT_RAW_COORDINATES",{RA:(ra+24)%24,DEC:l.DEC_JNOW});this.neu(g,"AGENT_PLATESOLVER_WCS",{RA:(ra+r+24)%24,DEC:l.DEC_JNOW+t,EPOCH:2000,WIDTH:1.8,HEIGHT:1.2},"Ok");return"Ok"}
+  abweichung(){ // spielt abweichung.py nach. &zaehler wie oben, &hem44: Montierung ohne lesbaren Schrittzähler
+    const[r,t]=(Q.get("zaehler")||"0,0").split(",").map(Number),f={ra:-r*15+.1,dec:-t-.1},a=S.abw,l={t:Date.now(),...a?{ra:.02,dec:-.01}:f,...Q.has("hem44")?{}:{zaehler:f}};
+    S.abw={mont:Q.has("hem44")?"Mount iOptron":"Mount SynScan",erster:a?a.erster:l,letzter:l};plane()}
   warte(ms){return new Promise(r=>setTimeout(r,ms/this.tempo))}
   kuehlung(d){ // spielt kuehlung.py nach, zehnmal so schnell
     const fest={takt:20,stabil:120,nachlauf:300},K=this.e[KAM],T=()=>K.CCD_TEMPERATURE.i.TEMPERATURE;let r=this.r;
@@ -129,7 +134,6 @@ class Probe{
     if(n==="NONE"){if(g===MON)for(const name of teile)this.onmessage({data:JSON.stringify({deleteProperty:{device:MON,name}})});ver(vor,false)}
     else{if(g===MON){Object.assign(this.e[MON].MOUNT_PARK.i,{PARKED:false,UNPARKED:true});Object.assign(this.e[MON].MOUNT_SLEW_RATE.i,{GUIDE:true,CENTERING:false,FIND:false,MAX:false});this.ziel=null;Object.assign(this.e[MON].AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY.i,{HA:6,DEC_JNOW:st==="zaehler"?40:90});for(const name of teile)this.raus("def",MON,name)}ver(n,true)}
     x.s="Ok";this.raus("set",g,p)}
-  /* Flip-Test im Zeitraffer: Bilder zu 1 s, Meridian nach 6 Bildern. &stoerung=flip: der Schwenk scheitert. */
   /* Sequenz im Zeitraffer: Schritte bis zur Schleife, dann ein Durchgang alle drei Sekunden. */
   async nacht(skript){
     const nr=this.lauf[SKR]=(this.lauf[SKR]||0)+1,weg=()=>this.lauf[SKR]!==nr,p=SEQ.zerlege(skript),st={},def=(n,art,i,s="Ok")=>{this.e[SKR][n]={art,s,i};this.raus("def",SKR,n)},k=p.l.findIndex(x=>x.l&&x.l.at(-1).art==="capture_batch"),r=p.l[k],zeit=r.l.at(-1).a[1];
@@ -139,29 +143,33 @@ class Probe{
     const licht=r.l.at(-1).nr;auf(licht,Object.fromEntries([...p.l.slice(0,k).map(x=>[x.nr,"Ok"]),...r.l.filter(x=>x.art==="evaluate"||/^break/.test(x.art)).map(x=>[x.nr,"Ok"]),[r.nr,"Busy"]]));this.neu(MON,"MOUNT_PARK",{PARKED:false,UNPARKED:true});this.neu(MON,"MOUNT_TRACKING",{ON:true,OFF:false});
     for(let i=0;i<r.mal;i++){this.neu(SKR,"LOOP_0",{COUNT:i});this.neu(SKR,"SEQUENCE_STATE",{EXPOSURE:i*zeit});await this.warte(3e3);if(weg())return}
     this.neu(SKR,"SEQUENCE_STEP_STATE",Object.fromEntries(Object.keys(st).map(x=>[x,"Ok"]).filter(([x])=>Number(x)!==p.l.find(y=>y.art==="recovery_point").nr)));this.neu(SKR,"SEQUENCE_STATE",{STEP:p.zahl-1,EXPOSURE:r.mal*zeit},"Ok")}
+  /* Flip-Test im Zeitraffer, Meridian nach 6 Bildern. &stoerung=flip: der letzte Schwenk scheitert. &stoerung=grenze: Die Montierung hält am Meridian an. */
   async flip(){
-    const nr=this.lauf[SKR]=Math.random(),weg=()=>this.lauf[SKR]!==nr,def=(n,art,i,s="Ok")=>{this.e[SKR][n]={art,s,i};this.raus("def",SKR,n)},st={},E=this.e[MON],D="AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY";
-    for(let i=0;i<16;i++)st[i]="Idle";def("SEQUENCE_NAME","Text",{NAME:"#SEQUENCE Flip-Test"});def("SEQUENCE_STEP_STATE","Light",st);def("SEQUENCE_FAILURE","Text",{MESSAGE:""});def("FLIPPER_STATE","Switch",{WAITING_FOR_TRANSIT:false,WAITING_FOR_SLEW:false});def("SEQUENCE_STATE","Number",{STEP:0,PROGRESS:0,PROGRESS_TOTAL:20,EXPOSURE:0,EXPOSURE_TOTAL:300},"Busy");
-    const schritt=async(i,ms)=>{this.neu(SKR,"SEQUENCE_STEP_STATE",{[i]:"Busy",...(i?{[i-1]:"Ok"}:{})});this.neu(SKR,"SEQUENCE_STATE",{STEP:i,PROGRESS:i});await this.warte(ms);return weg()},T=x=>this.neu(MON,D,{TIME_TO_TRANSIT:x});
-    for(let i=0;i<6;i++)if(await schritt(i,150))return;
-    this.neu(MON,"MOUNT_PARK",{PARKED:false,UNPARKED:true},"Ok");this.neu(MON,"MOUNT_TRACKING",{ON:true,OFF:false});
-    const f=S.flip,hin=async(ost,schief)=>{this.neu(MON,"AGENT_START_PROCESS",{SLEW:true},"Busy");await this.warte(3000);if(weg())return true;this.neu(MON,"AGENT_START_PROCESS",{SLEW:false},schief?"Alert":"Ok");if(schief)return false;this.neu(MON,D,{HA:ost?.18:23.95,DEC_JNOW:f.dec});this.neu(MON,"MOUNT_EQUATORIAL_COORDINATES",{RA:f.ra,DEC:f.dec+(ost?.004:0)});this.neu(MON,"MOUNT_SIDE_OF_PIER",{EAST:ost,WEST:!ost})};
-    this.neu(SKR,"SEQUENCE_STEP_STATE",{5:"Ok",6:"Busy"});this.neu(SKR,"SEQUENCE_STATE",{STEP:6});if(await hin(false))return;
-    for(const i of[7,8,9])if(await schritt(i,300))return;
+    const nr=this.lauf[SKR]=Math.random(),weg=()=>this.lauf[SKR]!==nr,def=(n,art,i,s="Ok")=>{this.e[SKR][n]={art,s,i};this.raus("def",SKR,n)},st={},E=this.e[MON],D="AGENT_MOUNT_DISPLAY_COORDINATES_PROPERTY",f=S.flip,B=FLIP.BUCH,l=[];
+    for(let i=0;i<21;i++)st[i]="Idle";def("SEQUENCE_NAME","Text",{NAME:"#SEQUENCE Flip-Test"});def("SEQUENCE_STEP_STATE","Light",st);def("SEQUENCE_FAILURE","Text",{MESSAGE:""});def("SEQUENCE_STATE","Number",{STEP:0,PROGRESS:0,PROGRESS_TOTAL:20,EXPOSURE:0,EXPOSURE_TOTAL:300},"Busy");
+    def(B,"Text",{ID:String(f.zeit),AUS:"",...Object.fromEntries(Array.from({length:f.mal},(_,i)=>["L"+(i+1),""]))});const merk=(i,x)=>{Object.assign(l[i],x);this.neu(SKR,B,{["L"+(i+1)]:JSON.stringify(l[i])})};this.schluss=()=>{const i=l.length-1;if(i>=0&&!l[i].ende)merk(i,{ende:Date.now(),bilder:zahl(KAM,"AGENT_IMAGER_STATS","FRAME"),gestoppt:true});this.neu(SKR,B,{AUS:String(Date.now())})};
+    const schritt=async(i,ms)=>{this.neu(SKR,"SEQUENCE_STEP_STATE",{[i]:"Busy",...(i&&i!==9?{[i-1]:"Ok"}:{})});this.neu(SKR,"SEQUENCE_STATE",{STEP:i,PROGRESS:i});await this.warte(ms);return weg()},T=x=>this.neu(MON,D,{TIME_TO_TRANSIT:x}),seite=()=>gewaehlt(MON,"MOUNT_SIDE_OF_PIER");
+    for(let i=0;i<9;i++)if(await schritt(i,120))return;
+    this.neu(MON,"MOUNT_PARK",{PARKED:false,UNPARKED:true},"Ok");this.neu(MON,"MOUNT_TRACKING",{ON:true,OFF:false});def("LOOP_0","Number",{STEP:8,COUNT:0});
     if(!this.e[KAM].AGENT_PAUSE_PROCESS){this.e[KAM].AGENT_PAUSE_PROCESS={art:"Switch",s:"Ok",i:{PAUSE_AFTER_TRANSIT:false}};this.raus("def",KAM,"AGENT_PAUSE_PROCESS")}
-    this.neu(KAM,"AGENT_START_PROCESS",{EXPOSURE:true},"Busy");let ok=true;
-    for(let b=1;b<=12;b++){this.neu(KAM,"AGENT_IMAGER_STATS",{PHASE:3,FRAME:b,FRAMES:88,EXPOSURE:1});T((7-b)*12/3600-.167);
-      if(b===7){T(-.1675);this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:true},"Busy");this.neu(SKR,"FLIPPER_STATE",{WAITING_FOR_TRANSIT:true},"Busy");await this.warte(1500);if(weg())return;this.neu(SKR,"FLIPPER_STATE",{WAITING_FOR_TRANSIT:false,WAITING_FOR_SLEW:true});
-        const schief=Q.get("stoerung")==="flip";if(await hin(true,schief))return;if(schief){this.onmessage({data:JSON.stringify({message:"Meridian flip failed (due to slew failure)"})});this.neu(SKR,"FLIPPER_STATE",{WAITING_FOR_SLEW:false},"Alert");this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:false},"Alert");ok=false;break}
-        this.neu(SKR,"FLIPPER_STATE",{WAITING_FOR_SLEW:false},"Ok");this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:false},"Ok")}
-      await this.warte(1000);if(weg())return}
-    this.neu(KAM,"AGENT_START_PROCESS",{EXPOSURE:false},ok?"Ok":"Alert");for(let i=10;i<16;i++)if(await schritt(i,150))return;
-    if(!ok)this.neu(SKR,"SEQUENCE_STEP_STATE",{9:"Alert"});this.neu(MON,"MOUNT_TRACKING",{ON:false,OFF:true});this.neu(SKR,"SEQUENCE_STEP_STATE",{15:"Ok"});this.neu(SKR,"SEQUENCE_STATE",{},"Ok")}
+    let ok=true;
+    for(let k=0;k<f.mal&&ok;k++){
+      const ra=(f.ra+k*.29)%24,hin=async(ost,schief)=>{this.neu(MON,"AGENT_START_PROCESS",{SLEW:true},"Busy");await this.warte(2500);if(weg())return true;this.neu(MON,"AGENT_START_PROCESS",{SLEW:false},schief?"Alert":"Ok");if(schief)return false;this.neu(MON,D,{HA:ost?.18:23.95,DEC_JNOW:f.dec});this.neu(MON,"MOUNT_EQUATORIAL_COORDINATES",{RA:ra,DEC:f.dec+(ost?.004:0)});this.neu(MON,"MOUNT_SIDE_OF_PIER",{EAST:ost,WEST:!ost})};
+      this.neu(SKR,"LOOP_0",{COUNT:k});l.push({t:Date.now(),ra});merk(k,{});if(await schritt(9,150)||await schritt(10,0)||await hin(false))return;if(await schritt(11,300)||await schritt(12,150))return;merk(k,{dort:Date.now()});if(await schritt(13,0))return;
+      this.neu(KAM,"AGENT_START_PROCESS",{EXPOSURE:true},"Busy");const schief=Q.get("stoerung")==="flip"&&k===f.mal-1;
+      for(let b=1;b<=12;b++){this.neu(KAM,"AGENT_IMAGER_STATS",{PHASE:3,FRAME:b,FRAMES:88,EXPOSURE:1});T((7-b)*12/3600-.167);
+        if(b===7){T(-.1675);const von={ra,dec:f.dec,seite:seite()};merk(k,{pause:Date.now(),von,bild:b,rest:-603});this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:true},"Busy");await this.warte(700);if(weg())return;merk(k,{los:Date.now()});
+          if(await hin(true,schief))return;if(schief){merk(k,{schief:"INDIGO meldet einen Fehler beim Schwenken"});this.onmessage({data:JSON.stringify({message:"Meridian flip failed (due to slew failure)"})});this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:false},"Alert");ok=false;break}
+          merk(k,{da:Date.now(),nach:{ra,dec:f.dec+.004,seite:seite()},weg:.2+k/10});this.neu(KAM,"AGENT_PAUSE_PROCESS",{PAUSE_AFTER_TRANSIT:false},"Ok")}
+        await this.warte(b<7?500:250);if(weg())return}
+      this.neu(KAM,"AGENT_START_PROCESS",{EXPOSURE:false},ok?"Ok":"Alert");if(ok&&await schritt(14,100))return;merk(k,{ende:Date.now(),bilder:ok?12:7,...(ok?{}:{fehler:l[k].schief})})}
+    this.onmessage({data:JSON.stringify({deleteProperty:{device:SKR,name:"LOOP_0"}})});for(let i=15;i<21;i++)if(await schritt(i,120))return;
+    if(!ok)this.neu(SKR,"SEQUENCE_STEP_STATE",{13:"Alert",14:"Idle"});this.neu(SKR,B,{AUS:String(Date.now())});this.neu(MON,"MOUNT_TRACKING",{ON:false,OFF:true});this.neu(SKR,"SEQUENCE_STEP_STATE",{8:ok?"Ok":"Alert",20:"Ok"});this.neu(SKR,"SEQUENCE_STATE",{},"Ok")}
   send(t){const m=JSON.parse(t),k=Object.keys(m)[0],p=m[k];
     if(k==="getProperties"){for(const g in this.e)for(const n in this.e[g])this.raus("def",g,n);return}
     const w=Object.fromEntries(p.items.map(i=>[i.name,i.value])),x=this.e[p.device][p.name];
     if(p.name==="AGENT_START_PROCESS")return this.prozess(p.device,Object.keys(w)[0]);
-    if(p.name==="AGENT_SCRIPTING_RUN_SCRIPT"){if(w.SCRIPT.includes("sequence.start()"))this.flip();else if(!this.e[SKR].SEQUENCE_STATE){this.e[SKR].SEQUENCE_STATE={art:"Number",s:"Ok",i:{STEP:-1}};this.raus("def",SKR,"SEQUENCE_STATE")}return this.raus("set",SKR,p.name)}
+    if(p.name==="AGENT_SCRIPTING_RUN_SCRIPT"){if(w.SCRIPT.includes("sequence.start()"))this.flip();else if(w.SCRIPT.includes("waid_flip.schluss(true)")&&this.schluss)this.schluss();else if(!this.e[SKR].SEQUENCE_STATE){this.e[SKR].SEQUENCE_STATE={art:"Number",s:"Ok",i:{STEP:-1}};this.raus("def",SKR,"SEQUENCE_STATE")}return this.raus("set",SKR,p.name)}
     if(p.name==="AGENT_SCRIPTING_EXECUTE_SCRIPT"){this.nacht(this.e[SKR][Object.keys(w)[0]].i.SCRIPT);return this.raus("set",SKR,p.name)}
     if(p.device===SKR&&p.name==="AGENT_ABORT_PROCESS"){this.lauf[SKR]=this.lauf[KAM]=0;this.neu(KAM,"AGENT_START_PROCESS",{EXPOSURE:false},"Alert");this.neu(SKR,"SEQUENCE_STATE",{},"Alert");return this.raus("set",SKR,p.name)}
     if(p.name==="AGENT_ABORT_PROCESS"){this.lauf[p.device]=0;if(p.device===MON)for(const n of["MOUNT_PARK","MOUNT_HOME"])if(this.e[MON][n].s==="Busy")this.neu(MON,n,n==="MOUNT_PARK"?{PARKED:false,UNPARKED:true}:{},"Alert");if(p.device===this.pl)this.neu(p.device,"AGENT_PLATESOLVER_PA_STATE",{STATE:0},"Alert");this.neu(p.device,"AGENT_START_PROCESS",Object.fromEntries(Object.keys(this.e[p.device].AGENT_START_PROCESS.i).map(i=>[i,false])),p.device===GUI?"Ok":"Alert");if(p.device===GUI)this.neu(GUI,"AGENT_GUIDER_STATS",{PHASE:9});return this.raus("set",p.device,p.name)}
@@ -194,7 +202,7 @@ class Probe{
     if(g===KAM&&was==="PREVIEW_1"){for(let r=Math.max(1.5,this.e[KAM].AGENT_IMAGER_BATCH.i.EXPOSURE);r>0;r--){this.neu(KAM,"AGENT_IMAGER_STATS",{EXPOSURE:r});await this.warte(Math.min(1,r)*1000);if(weg())return}this.neu(KAM,"AGENT_IMAGER_STATS",{EXPOSURE:0});if(schritt===6&&this.e[KAM].CCD_PREVIEW_IMAGE){const[b,h]=this.bild(this.e[KAM].CCD_JPEG_SETTINGS.i.CLIPPING_POINT===0);this.neu(KAM,"CCD_PREVIEW_IMAGE",{IMAGE:b});this.neu(KAM,"CCD_PREVIEW_HISTOGRAM",{IMAGE:h})}this.neu(KAM,"CCD_IMAGE",{IMAGE:"/blob/0x1.raw"});return ende()}
     if(g===this.pl&&was.endsWith("PA_ERROR")){const s=await this.polarMessung(g,was[0]==="C",weg);if(s)this.neu(g,"AGENT_START_PROCESS",{[was]:false},s);return}
     if(g===this.pl){this.neu(g,"AGENT_PLATESOLVER_WCS",{},"Busy");await this.warte(3000);if(weg())return;const z=this.e[g].AGENT_PLATESOLVER_GOTO_SETTINGS.i;if(was==="SOLVE")this.dreh=35+(this.dreh-35)*.3;if(this.e[KAM].CCD_PREVIEW_IMAGE)this.neu(KAM,"CCD_PREVIEW_IMAGE",{IMAGE:this.bild()[0]});
-      this.neu(MON,"MOUNT_PARK",{PARKED:false,UNPARKED:true});this.neu(MON,"MOUNT_TRACKING",{ON:true,OFF:false});this.ziel=z;const w=((sternzeit(Date.now(),10)-z.RA)%24+24)%24>12||Q.get("stoerung")==="flip";this.neu(MON,"MOUNT_SIDE_OF_PIER",{EAST:!w,WEST:w});this.neu(g,"AGENT_PLATESOLVER_WCS",{RA:z.RA,DEC:z.DEC+.01,ANGLE:this.dreh,WIDTH:1.8,HEIGHT:1.2,PARITY:-1},"Ok");return ende()}
+      this.neu(MON,"MOUNT_PARK",{PARKED:false,UNPARKED:true});this.neu(MON,"MOUNT_TRACKING",{ON:true,OFF:false});this.ziel=z;const w=((sternzeit(Date.now(),10)-z.RA)%24+24)%24>12||Q.get("stoerung")==="flip";this.neu(MON,"MOUNT_SIDE_OF_PIER",{EAST:!w,WEST:w});this.neu(g,"AGENT_PLATESOLVER_WCS",{RA:z.RA,DEC:z.DEC+.01,ANGLE:this.dreh,WIDTH:1.8,HEIGHT:1.2,PARITY:-1},"Ok");this.abweichung();return ende()}
     if(g===GUI&&was==="PREVIEW_1"){await this.warte(1e3*this.e[GUI].AGENT_GUIDER_SETTINGS.i.EXPOSURE);if(weg())return;this.neu(GUI,"CCD_IMAGE",{IMAGE:"/blob/0x2.raw"});return ende()}
     if(g===GUI){let f=0;if(was!=="GUIDING"){for(const ph of[1,2,4,5,6,7]){this.neu(GUI,"AGENT_GUIDER_STATS",{PHASE:ph,FRAME:f+=3});await this.warte(900);if(weg())return}this.neu(GUI,"AGENT_GUIDER_SETTINGS",{SPEED_RA:7.4,ANGLE:87,SIDE_OF_PIER:1});this.neu(GUI,"AGENT_START_PROCESS",{CALIBRATION_AND_GUIDING:false,GUIDING:true})}
       const st=Q.get("stoerung"),z=()=>Math.random()+Math.random()-1; // &stoerung=stern, fehler, signal, flip, ram oder satt

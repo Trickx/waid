@@ -15,7 +15,7 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 - **Kalibrierbilder:** misst die Belichtung für Flats und nimmt Flats, Flatdarks, Darks und Biases auf
 - **Überwachung:** misst Schärfe und Sternzahl jedes Bildes und meldet Störungen auf Wunsch über Pushover
 - **Home Assistant:** meldet auf Wunsch den Zustand der Anlage über MQTT. Die Geräte legen sich dort von selbst an, und ein Ausfall des Rechners fällt sofort auf
-- **Flip-Test:** probt den Meridian-Flip bei Tag
+- **Flip-Test:** probt den Meridian-Flip bei Tag, auf Wunsch bis zu zehnmal nacheinander, und zeigt je Flip Pier-Seite, Dauer und Abweichung
 - **Nachtbericht:** fasst jede Nacht auf einer Seite zusammen: Belichtung je Ziel, Schärfe, Guiding, Störungen und auffällige Bilder. Er liegt als HTML-Datei bei den Protokollen und meldet sich auf Wunsch über Pushover
 - **Speicherziel:** SD-Karte, USB-Stick oder intern, mit sicherem Auswerfen
 - **Ereignisprotokoll:** hält je Nacht fest, was wann geschah: Aufnahmen, jedes Bild mit Schärfe und Guiding-Fehler, Autofokus, Flip und Störungen. Es liegt als JSON Lines bei den anderen Protokollen auf dem Speicherziel
@@ -53,6 +53,10 @@ Danach ist Waid unter `http://<rechner>.local:8095` erreichbar. `sudo sh install
 
 Waid hat keine Anmeldung und gehört nur ins eigene Heimnetz. Jeder dort kann die Montierung bewegen und den Rechner ausschalten.
 Der Browser braucht außerdem Zugriff auf den INDIGO-Port 7624, denn von dort holt er die Live-Werte.
+
+Wie sich der Log level von INDIGO dauerhaft einstellen lässt, steht im [Handbuch](docs/handbuch.md).
+
+Nach jedem Plate Solve vergleicht Waid den Himmel mit der Position der Montierung und warnt ab 2° Abweichung, siehe [Handbuch](docs/handbuch.md#abweichung-zwischen-plate-solve-und-montierung).
 
 ## Aufbau
 

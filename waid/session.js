@@ -278,9 +278,9 @@ const SCHRITTE=[
   {n:"Geräte",t:"",f:pruefGeraete},
   {n:"Autofokus",t:"Auf ein Sternfeld weit über dem Horizont zeigen, dann starten.",f:pruefFokus,mehr:()=>montBereit("warn")},
   {n:"Polar Alignment",t:"Achse der Montierung auf den Himmelspol ausrichten.",f:pruefPA,mehr:paHinweise},
-  {n:"Ziel und Kamerawinkel",t:"Ziel anfahren, Kamera von Hand drehen, neu messen, bis der Winkel passt.",f:pruefWinkel,mehr:()=>montBereit("")},
+  {n:"Ziel und Kamerawinkel",t:"Ziel anfahren, Kamera von Hand drehen, neu messen, bis der Winkel passt.",f:pruefWinkel,mehr:()=>[...montBereit(""),...ABW.punkte()]},
   {n:"Guiding",t:"Mit Kalibrierung starten, wenn die Guiding-Kamera gedreht oder umgebaut wurde. Sonst genügt der Start ohne.",f:pruefGuiding,mehr:()=>montBereit("nein")},
-  {n:"Aufnahme",t:"Starten und überwachen.",f:pruefLauf,mehr:()=>nimmtAuf()||frisch(S.fertig)?[]:montBereit("")}];
+  {n:"Aufnahme",t:"Starten und überwachen.",f:pruefLauf,mehr:()=>nimmtAuf()||frisch(S.fertig)?[]:[...montBereit(""),...ABW.punkte(true)]}];
 const Zeichen={ok:"✓",warn:"!",nein:"✕",offen:"○",weg:"–"};
 function status(i){
   if(!offen)return"offen";
@@ -433,7 +433,7 @@ function zeige(){
   $("#titel").textContent=(schritt+1)+". "+s.n;$("#text").textContent=s.t;$("#text").hidden=!s.t;
   $("#plan").hidden=schritt!==0||KALPLAN.an();KALPLAN.zeige();$("#planimport").hidden=$("#planliste").hidden=schritt!==0||KALPLAN.an();formular();zeigeKonfig();zeigeAblauf();
   setze($("#live"),offen?live():"");
-  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeKontrolle();zeigeWinkel();zeigePolar();zeigeMenue();KAL.zeige();SPEICHER.zeige();GERAETE.zeige();EINST.zeige();ORT.zeige();NSEQ.merke();STROM.zeige();RADF.zeige();MONT.zeige();NULLEN.zeige();MASKE.zeige();TEST.zeige();SEQ.zeige();FLIP.zeige();
+  merkeWarnungen(warn);zeigeStatus(st);zeigeAufnahme();zeigeKuehlung();zeigeKontrolle();zeigeWinkel();zeigePolar();zeigeMenue();KAL.zeige();SPEICHER.zeige();GERAETE.zeige();EINST.zeige();ORT.zeige();NSEQ.merke();STROM.zeige();RADF.zeige();MONT.zeige();NULLEN.zeige();ABW.zeige();MASKE.zeige();TEST.zeige();SEQ.zeige();FLIP.zeige();
   const l=(da?[...s.f(),...(s.mehr?s.mehr():[])]:[]).filter(x=>!warn.includes(x.t)); // steht schon oben
   l.forEach((x,i)=>{FIX[i]=x.fix});
   setze($("#punkte"),l.length||da?l.map((x,i)=>`<li><span class="z ${x.s}">${Zeichen[x.s]}</span><span>${sicher(x.t)}${x.u?`<small>${sicher(x.u)}</small>`:""}</span>${x.fix?`<button data-f="${i}" ${nimmtAuf()&&!x.fix.liest?"disabled":""}>${x.name}</button>`:""}</li>`).join(""):"<li><span></span><span>Lese Werte aus INDIGO …</span></li>");
@@ -464,7 +464,7 @@ menueLink.find(a=>a.href.includes("?flip")).addEventListener("click",e=>{e.preve
 menueLink.find(a=>a.href.includes("?ort")).addEventListener("click",e=>{e.preventDefault();ORT.oeffne()});
 menueLink.find(a=>a.href.includes("?zugang")).addEventListener("click",e=>{e.preventDefault();ZUGANG.oeffne()});
 neuLink.addEventListener("click",e=>{e.preventDefault();neueSession()});
-const neueSession=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null,nullen:null,genullt:null})});
+const neueSession=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null,nullen:null,genullt:null,abw:null})});
 function los(){hole().then(()=>{verbinde();setTimeout(plane,1500)});zeige()}
 starteSeite(los);
 if(Q.has("telescopius"))ZIEL.ausAdresse();else if(Q.has("kalibrierung"))KAL.oeffne();else if(Q.has("fokussieren"))MASKE.oeffne();else if(Q.has("speicher"))SPEICHER.oeffne();else if(Q.has("mitteilungen"))MIT.oeffne();else if(Q.has("sequenz"))SEQ.oeffne();else if(Q.has("flip"))FLIP.oeffne();else if(Q.has("parken"))MONT.oeffne();else if(Q.has("nullen"))NULLEN.oeffne();else if(Q.has("ort"))ORT.oeffne();else if(Q.has("zugang"))ZUGANG.oeffne();else if(Q.has("neu"))neueSession();

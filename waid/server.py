@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 # „python3 -I“ nimmt den eigenen Ordner nicht in den Suchpfad auf.
 ORDNER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ORDNER)
+import abweichung  # noqa: E402
 import autofokus  # noqa: E402
 import bahtinov  # noqa: E402
 import bildkontrolle  # noqa: E402
@@ -49,7 +50,7 @@ PORT = int(os.environ.get("WAID_PORT", "8095"))
 WURZEL = ""  # die Tests setzen hier einen eigenen Ordner ein
 STAND_FELDER = {"plan": dict, "haken": dict, "af": dict, "pa": dict, "fertig": (int, float), "afzeit": (int, float), "testzeit": (int, float),
                 "kal": dict, "kalende": dict, "kalwahl": dict, "bilder": dict, "flats": dict, "home": str, "parkpos": dict, "maske": dict, "handfokus": dict, "geraete": dict, "boxnamen": dict, "kurven": dict,
-                "nullen": dict, "genullt": (int, float), "flip": dict, "nacht": dict, "sequenzen": dict, "gesehen": dict, "aus": dict, "kacheln": dict, "felder": dict, "orte": dict}
+                "nullen": dict, "abw": dict, "genullt": (int, float), "flip": dict, "nacht": dict, "sequenzen": dict, "gesehen": dict, "aus": dict, "kacheln": dict, "felder": dict, "orte": dict}
 SCHLOSS = threading.Lock()
 
 
@@ -230,7 +231,7 @@ SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius
 JS = (
     "gemeinsam.js", "rampe.js", "session.js", "aufnahme.js", "fokus.js", "kalibrierung.js", "ziel.js", "zielliste.js",
     "ort.js", "zugang.js", "speicher.js", "geraete.js", "einstellungen.js", "powerbox.js", "filter.js",
-    "filterkurven.js", "montierung.js", "neustart.js", "maske.js", "fokusstern.js", "sequenz.js", "flip.js",
+    "filterkurven.js", "montierung.js", "neustart.js", "abweichung.js", "maske.js", "fokusstern.js", "sequenz.js", "flip.js",
     "nachtsequenz.js", "testbild.js", "mitteilungen.js", "probe.js", "nacht.js", "menue.js", "kuehlung.js",
     "bildkontrolle.js", "winkel.js", "polar.js", "ablauf.js", "gesten.js", "tasten.js", "panorama.js", "himmel3d.js",
     "mount3d.js", "OrbitControls.js",
@@ -684,6 +685,7 @@ if __name__ == "__main__":
     bildkontrolle.KONTROLLE.bei_light = lambda pfad, zeit, ort: zielliste.LISTE.zaehle(pfad, zeit, ort, lies_stand().get("plan"))
     bildkontrolle.KONTROLLE.umstand = lambda: hausmelder.zustand(mitteilungen.MITTEILUNGEN)
     bildkontrolle.KONTROLLE.bei_bild = ereignisse.BUCH.bild
+    bildkontrolle.KONTROLLE.abweichung = abweichung.Abweichung(lies_stand, aendere_stand, ereignisse.BUCH.schreibe)
     bildkontrolle.KONTROLLE.starte()
     kuehlung.RAMPE.starte()
     autofokus.MITSCHRIFT.starte(lambda af: aendere_stand({"af": af}))
