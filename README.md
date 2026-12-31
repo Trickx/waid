@@ -7,7 +7,7 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 
 - **Session:** führt als Checkliste durch die Nacht, von der Planung bis zur Überwachung, und zeigt vergessene Einstellungen
 - **Planung:** zeigt Dunkelheit, Höhe des Ziels, Mond und Meridian im Nachtverlauf und schlägt eine Startzeit vor. Ziele kommen auch als Export aus Telescopius
-- **3D-Ansicht:** zeigt den Weg des Ziels durch die ganze Nacht vor dem eigenen Panorama, auch aus Stellarium (Bild und `landscape.ini`). Mit durchsichtigem Himmel im Bild steht dabei, wann Haus oder Bäume das Ziel verdecken. Das Bild bleibt auf dem Rechner von Waid
+- **3D-Ansicht:** zeigt den Weg des Ziels durch die ganze Nacht vor dem eigenen Panorama, auch aus Stellarium (Bild und `landscape.ini`). Mit durchsichtigem Himmel im Bild steht dabei, wann Haus oder Bäume das Ziel verdecken. Waid findet die beste Zeit aus Dunkelheit, Höhe, freier Sicht und Mondabstand und übernimmt sie auf Wunsch in den Plan. Das Bild bleibt auf dem Rechner von Waid. Mehr dazu im [Handbuch](docs/handbuch.md#3d-ansicht)
 - **Sequenzen:** legt aus zwei Vorlagen Sequenzen in INDIGO an und setzt die Werte aus dem Plan ein, mit Kühlen, Zentrieren, Autofokus, Guiding, Meridian-Flip, Parken und Aufwärmen. Bearbeiten lassen sie sich in INDIGO A1 und in Waid auf die Vorlage zurücksetzen, Waid prüft vor dem Start, ob alles Nötige da ist. Der Sequenz-Viewer zeigt jeden Schritt und den Fortschritt
 - **Geräte:** zeigt alle Geräte auf einen Blick. Die wichtigsten Einstellungen lassen sich direkt ändern, nicht gebrauchte Geräte deaktivieren oder ausblenden. Was der Treiber darüber hinaus anbietet, steht unter „Weitere Einstellungen“. Namen und Reihenfolge der Felder stehen in JSON-Dateien unter `waid/profile`, eine je Geräteart und Hersteller
 - **Fokus:** zeigt die Autofokus-Kurve. „Manuell fokussieren“ misst Bild für Bild die Sterngröße oder den Fehler einer Bahtinov-Maske, mit Richtung, Schrittzahl und Backlash, auch für die Guiding-Kamera
@@ -30,7 +30,8 @@ Waid ist ein unabhängiges Projekt und gehört nicht zur INDIGO Initiative.
 | **Sequenz-Viewer** mit allen Schritten der Nacht<br>![Sequenz-Viewer](docs/bilder/sequenz.png) | **Autofokus** mit Stern, Fokuskurve und Bild je Position<br>![Autofokus](docs/bilder/autofokus.png) |
 | **Manuell fokussieren** mit Bahtinov-Maske<br>![Manuell fokussieren](docs/bilder/maske.png) | **Polar Alignment** mit Fehler und Drehrichtung je Schraube<br>![Polar Alignment](docs/bilder/polar-alignment.png) |
 | **Kamerawinkel** mit geplantem Ausschnitt über dem Bild<br>![Ziel und Kamerawinkel](docs/bilder/winkel.png) | **Kalibrierbilder** mit gemessener Belichtung<br>![Kalibrierbilder](docs/bilder/kalibrierbilder.png) |
-| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | |
+| **3D-Ansicht** mit Weg des Ziels, bester Zeit und Auswahl für den Plan<br>![3D-Ansicht](docs/bilder/3d-ansicht.png) | **Flip-Test** probt den Meridian-Flip bei Tag<br>![Flip-Test](docs/bilder/flip-test.png) |
+| **Nachtsicht** auf allen Seiten, ganz in Rot<br>![Nachtsicht](docs/bilder/nachtsicht.png) | **Einstellungen** im Menü, alles was dauerhaft gespeichert bleibt<br>![Einstellungen](docs/bilder/einstellungen.png) |
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
 

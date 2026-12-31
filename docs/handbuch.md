@@ -1,5 +1,76 @@
 # Handbuch
 
+- [3D-Ansicht](#3d-ansicht)
+- [Einstellungen](#einstellungen)
+- [Log level von INDIGO](#log-level-von-indigo)
+- [Abweichung zwischen Plate Solve und Montierung](#abweichung-zwischen-plate-solve-und-montierung)
+
+Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
+
+## 3D-Ansicht
+
+Die 3D-Ansicht zeigt den Weg des Ziels durch die Nacht vor dem eigenen Panorama. Sie öffnet sich in der Planung mit dem Knopf **3D** über dem Nachtverlauf.
+
+![3D-Ansicht mit Weg des Ziels, Zeitachse und Bedingungen](bilder/3d-ansicht.png)
+
+### Zeitachse
+
+Der runde Griff verstellt die **Uhrzeit**. Das Fadenkreuz wandert mit, und rechts stehen Höhe, Richtung, Abstand zum Mond und Sicht für diesen Moment. Höhe und Sicht sind farbig, wenn das Ziel unter 30° steht oder verdeckt ist.
+
+Die beiden Marken darüber begrenzen die **Auswahl**. Sie rasten auf 5 Minuten ein und lassen die Uhrzeit stehen. Der gewählte Zeitraum ist auf der Zeitachse und im Bild dick gezeichnet.
+
+| Farbe | Bedeutung |
+|---|---|
+| Grün | alles passt |
+| Blau | dunkel und frei, aber unter 30° |
+| Orange | verdeckt oder unter dem Horizont |
+| Gelb | nur der Mond ist zu nah |
+| Grau | noch nicht oder nicht mehr dunkel |
+
+In der Nachtsicht sind es verschieden helle Rottöne.
+
+### Beste Zeit
+
+Rechts steht für jede Bedingung, wann sie erfüllt ist: Nacht, über 30°, freie Sicht und Mondabstand. **Beste Zeit** ist, was allen gemeinsam ist. „Nie“ heißt, dass sie in dieser Nacht nicht zusammenkommen. Ohne Panorama zählt die freie Sicht nicht mit.
+
+- **Auswahl auf beste Zeit** setzt die Marken auf den längsten dieser Zeiträume, frühestens ab jetzt.
+- **In Planung übernehmen** speichert Startzeit und Anzahl der Lights im Plan und stellt sie in INDIGO ein, wie „Speichern und in INDIGO einstellen“. Andere noch nicht gespeicherte Eingaben im Formular gehen mit. Während einer Aufnahme ist der Knopf gesperrt.
+
+### Mondabstand
+
+Ein Klick auf die Zeile **Mondabstand** klappt die Auswahl auf: die Empfehlung, feste Werte von 30° bis 120° oder „Aus“. Im Bild liegt ein Kreis mit diesem Abstand um den Mond. Steht der Mond unter dem Horizont, gilt der Abstand als eingehalten.
+
+Die Empfehlung folgt der Formel „Moon Avoidance“, die auch ACP und N.I.N.A. nutzen. Sie hängt vom Mondlicht und vom Filter im Plan ab:
+
+| Filter | bei Vollmond | die Hälfte davon |
+|---|---|---|
+| Breitband | 120° | 14 Tage davor oder danach |
+| Schmalband | 60° | 7 Tage davor oder danach |
+
+Ist der Mond zu weniger als 5 % beleuchtet, empfiehlt Waid keinen Abstand. Ob ein Filter schmalbandig ist, erkennt Waid am Namen.
+
+### Blick
+
+**Ganze Nacht** wählt die ganze Nacht aus und zeigt den gesamten Weg. **Ziel zentrieren** hält das Ziel in der Bildmitte, auch wenn sich die Uhrzeit ändert. Wer das Bild selbst dreht, löst beides.
+
+### Panorama einrichten
+
+Im Menü unter **Einstellungen → Panorama** oder in der 3D-Ansicht unter **Einstellungen**.
+
+![Fenster „Panorama“ mit Drehung und Hinweisen zu Stellarium](bilder/panorama.png)
+
+**Mit Stellarium:** „Ordner wählen“ antippen und den Ordner der Landschaft wählen, in dem die `landscape.ini` und das Panoramabild liegen. Das geht am einfachsten an dem Rechner, auf dem Stellarium läuft. Enthält der Ordner mehrere Landschaften, fragt Waid nach. Waid legt eine eigene Kopie ab, sie gilt danach für alle Geräte.
+
+**Ohne Stellarium:** „Einzelnes Bild“ nimmt ein 360°-Bild, doppelt so breit wie hoch. Bei Drehung 0 ist der linke Bildrand Osten.
+
+Hindernisse erkennt Waid nur, wenn der Himmel im Bild durchsichtig ist, also in PNG oder WebP. Bei JPEG steht unter „Freie Sicht“ deshalb „unbekannt“.
+
+## Einstellungen
+
+Was dauerhaft gespeichert bleibt, steht im Menü unter **Einstellungen**: Panorama, Speicherziel, Mitteilungen, Ort und Zeit und Passwortschutz.
+
+![Menü „Einstellungen“](bilder/einstellungen.png)
+
 ## Log level von INDIGO
 
 INDIGO schreibt alles in ein gemeinsames Protokoll, der Server ebenso wie die Agenten und Treiber. Der Log level legt fest, wie ausführlich es ist. Er gilt immer für alle zusammen.
