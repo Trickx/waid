@@ -14,14 +14,15 @@ jobs:
       matrix:
         python: ["3.11", "3.14"]  # die älteste erlaubte Fassung und die neueste
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Dienst
         run: python tests/test_waid.py
       - name: Oberfläche
+        if: ${{ !cancelled() }}  # auch wenn der Dienst durchfällt
         run: for t in tests/*.js; do echo "$t"; node "$t" || exit 1; done

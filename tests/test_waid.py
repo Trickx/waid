@@ -133,7 +133,7 @@ class T(unittest.TestCase):
         self.assertEqual(neu["NAME"], "#SEQUENCE Waid Nacht")
         self.assertEqual(welt[("Platesolver Agent", z.ZIEL_EIGENSCHAFT)][2], {"RA": .7123, "DEC": 41.26875})
         self.assertEqual(set(geschrieben), {(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_0"), ("Platesolver Agent", z.ZIEL_EIGENSCHAFT)})
-        self.assertIn(SEQ, [open(os.path.join(z.SICHERUNG, f)).read() for f in os.listdir(z.SICHERUNG)])
+        self.assertIn(SEQ, [open(os.path.join(z.SICHERUNG, f)).read() for f in os.listdir(z.SICHERUNG) if os.path.isfile(os.path.join(z.SICHERUNG, f))])  # andere Tests legen dort Ordner an
     def test_eins_von_zwei(self):
         ruf("/telescopius/uebernehmen", {**M31, "dec": "-5.5", "wahl": "AGENT_SCRIPTING_SCRIPT_1|1|-2.5", "objekt": "1"})
         self.assertEqual(welt[(z.SCRIPTING, "AGENT_SCRIPTING_SCRIPT_1")][2]["SCRIPT"], ZWEI.replace("1, -2.5", "0.7123, -5.5"))
