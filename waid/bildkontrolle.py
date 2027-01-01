@@ -145,9 +145,12 @@ class Kontrolle:
     def _datei():
         return os.path.join(telescopius.SICHERUNG, "bildkontrolle.json")
 
-    def stand(self):
+    def stand(self, ab=None):
+        """Der ganze Verlauf, oder nur die Bilder nach dem mit der Zeit „ab“. Kennt Waid das nicht, kommt wieder alles."""
         with self.schloss:
-            return {"rechnet": self.rechnet, "lauf": self.lauf, "bilder": self.bilder}
+            erg, l = {"rechnet": self.rechnet, "lauf": self.lauf}, self.bilder
+        n = next((n for n in range(len(l), 0, -1) if l[n - 1]["t"] == ab), None) if ab is not None else None
+        return {**erg, "bilder": l} if n is None else {**erg, "ab": ab, "anzahl": len(l), "bilder": l[n:]}
 
     def _verfolge(self, w, jetzt):
         """Beginnt einen neuen Lauf, wenn nach einer Ruhe eine Sequenz oder Serie anläuft. Die Teile einer Sequenz bleiben ein Lauf."""

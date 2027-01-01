@@ -8,6 +8,8 @@
   /telescopius/ziel ruft Telescopius auf, öffnet das Fenster mit dem Ziel
 """
 import glob
+import gzip
+import hashlib
 import html
 import ipaddress
 import json
@@ -174,10 +176,11 @@ def plan_dither():
 
 def plane_ziel(ziel):
     """Trägt ein Ziel aus Telescopius in den Plan der Session ein. Lights und Kamerawerte bleiben."""
-    plan = {"anzahl": 60, "zeit": 120, "dither": 1, "weg": "serie", **lies_stand().get("plan", {})}
-    if all(isinstance(plan.get(k), (int, float)) for k in ("ra", "dec")) and zielliste.abstand(plan["ra"], plan["dec"], ziel["ra"], ziel["dec"]) >= zielliste.NAH:
-        plan.update(dict.fromkeys(("ziel", "mag", "groesse", "notiz")))  # gehören zum alten Ziel
-    aendere_stand({"plan": {**plan, **ziel}})
+    with SCHLOSS:  # schon beim Lesen, sonst ginge verloren, was ein anderes Gerät dazwischen speichert
+        plan = {"anzahl": 60, "zeit": 120, "dither": 1, "weg": "serie", **lies_stand().get("plan", {})}
+        if all(isinstance(plan.get(k), (int, float)) for k in ("ra", "dec")) and zielliste.abstand(plan["ra"], plan["dec"], ziel["ra"], ziel["dec"]) >= zielliste.NAH:
+            plan.update(dict.fromkeys(("ziel", "mag", "groesse", "notiz")))  # gehören zum alten Ziel
+        _uebernimm({"plan": {**plan, **ziel}})
 
 
 def hierher(ziel):
@@ -236,11 +239,13 @@ JS = (
     "bildkontrolle.js", "winkel.js", "polar.js", "ablauf.js", "gesten.js", "tasten.js", "panorama.js", "himmel3d.js",
     "mount3d.js", "OrbitControls.js",
 )
-STATISCH = {**{"/" + n: ("text/javascript", "no-store") for n in JS},
+# „no-cache“ heißt: behalten, aber jedes Mal fragen, ob es noch gilt. Nach einer Installation kommt so gleich die neue Fassung.
+STATISCH = {**{"/" + n: ("text/javascript", "no-cache") for n in JS},
             "/three-0.160.0.js": ("text/javascript", "max-age=2592000"),  # groß, und der Name ändert sich mit der Fassung
-            **{"/" + n: ("text/css", "no-store") for n in ("app.css", "tablet.css", "rahmen.css")},
+            **{"/" + n: ("text/css", "no-cache") for n in ("app.css", "tablet.css", "rahmen.css")},
             "/logo.svg": ("image/svg+xml", "max-age=86400"), "/logo-180.png": ("image/png", "max-age=86400"),
-            "/app.webmanifest": ("application/manifest+json", "no-store")}
+            "/app.webmanifest": ("application/manifest+json", "no-cache")}
+FERTIG = {}  # Name: Stand der Datei, Inhalt, gepackter Inhalt, ETag
 
 
 def get(pfad, **mehr):
@@ -451,7 +456,8 @@ def bild_sterne(a, q):
 
 @get("/bildkontrolle")
 def bildkontrolle_stand(a, q):
-    return bildkontrolle.KONTROLLE.stand()
+    ab = q.get("ab", "")
+    return bildkontrolle.KONTROLLE.stand(int(ab) if re.fullmatch(r"[0-9]{1,15}", ab) else None)
 
 
 @get("/kuehlung")
@@ -560,11 +566,26 @@ class Anfrage(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
-    def antwort(self, text, code=200, art="text/html", merken="no-store", marke=None):
+    def packt(self):
+        """Ob der Browser gepackte Antworten annimmt."""
+        return any(re.fullmatch(r"\s*gzip\s*(;\s*q=(1(\.0*)?|0?\.\d*[1-9]\d*)\s*)?", x) for x in self.headers.get("Accept-Encoding", "").split(","))
+
+    def antwort(self, text, code=200, art="text/html", merken="no-store", marke=None, gepackt=None, etag=None):
+        """Text geht gepackt hinaus, wenn es sich lohnt. „gepackt“ ist er schon, „etag“ steht für seine Fassung."""
         daten = text if isinstance(text, bytes) else text.encode()
+        lohnt = not isinstance(text, bytes) and len(daten) > 1400  # darunter passt es ohnehin in ein Paket
+        packt = lohnt and self.packt()
+        if packt:
+            daten = gepackt or gzip.compress(daten, 5)
         self.send_response(code)
         self.send_header("Content-Type", art if isinstance(text, bytes) else f"{art}; charset=utf-8")
         self.send_header("Content-Length", str(len(daten)))
+        if lohnt:
+            self.send_header("Vary", "Accept-Encoding")
+        if packt:
+            self.send_header("Content-Encoding", "gzip")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Cache-Control", merken)
         self.send_header("X-Waid", system.VERSION)
         self.send_header("X-Frame-Options", "DENY")
@@ -657,13 +678,29 @@ class Anfrage(BaseHTTPRequestHandler):
             self.json(erg)
 
     def statisch(self, name, art, merken):
-        with open(os.path.join(ORDNER, name), "rb") as f:
-            daten = f.read()
-        self.antwort(daten if art.startswith("image/png") else daten.decode(), art=art, merken=merken)
+        pfad = os.path.join(ORDNER, name)
+        s = os.stat(pfad)
+        stand = s.st_mtime_ns, s.st_size
+        f = FERTIG.get(name)
+        if not f or f[0] != stand:
+            with open(pfad, "rb") as d:
+                daten = d.read()
+            bild = art.startswith("image/png")
+            # Die schwache Form, denn gepackt und ungepackt ist es dieselbe Fassung.
+            f = FERTIG[name] = stand, daten if bild else daten.decode(), None if bild else gzip.compress(daten, 9), f'W/"{hashlib.sha256(daten).hexdigest()[:20]}"'
+        _, text, gepackt, etag = f
+        if etag[2:] in re.findall(r'"[^"]*"', self.headers.get("If-None-Match", "")):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", merken)
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("X-Waid", system.VERSION)
+            return self.end_headers()
+        self.antwort(text, art=art, merken=merken, gepackt=gepackt, etag=etag)
 
     def log_message(self, muster, *werte):
         pfad = getattr(self, "path", None)  # fehlt, wenn eine Verbindung ohne Anfrage abläuft
-        if pfad and pfad not in ("/session/stand", "/rechner", "/zeit", "/montierung/fahren", "/kuehlung", "/autofokus", "/bildkontrolle", "/speicher", "/system?kurz"):
+        if pfad and pfad not in ("/session/stand", "/rechner", "/zeit", "/montierung/fahren", "/kuehlung", "/autofokus", "/speicher", "/system?kurz") and not pfad.startswith("/bildkontrolle?") and pfad != "/bildkontrolle":
             sys.stderr.write(muster % werte + "\n")
 
 

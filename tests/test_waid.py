@@ -238,6 +238,78 @@ class T(unittest.TestCase):
             if was(): return True
             time.sleep(.02)
         return False
+    def test_unlesbare_nachricht(self):
+        """Ein ungültiger Messwert oder eine kaputte Nachricht hält nicht auf, was danach kommt."""
+        t = server.telescopius; K = "Imager Agent"
+        def n(art, name, state, wert, g=K): return '{"%sNumberVector": { "device": "%s", "name": "%s", "state": "%s", "items": [ { "name": "X", "value": %s } ] } }' % (art, g, name, state, wert)
+        skript = "x = { \\\"defNumberVector\\\": nan };" * 40  # sieht nur so aus, steht aber in einem Text
+        text = (n("def", "A", "Busy", "1") + n("def", "B", "Ok", "nan") + n("def", "C", "Ok", "-inf") + '{"defTextVector": {"device": "S", "name": "T", "state": "Ok", "items": [{"name": "X", "value": "' + skript + '"}]}}'
+                + '{"defNumberVector": {"device": "S", "name": "KAPUTT", "items": [{"name": 5 5}]}}' + n("set", "A", "Alert", "2") + '{"defNumberVector": {"device": "ende"').encode()
+        for stueck in (len(text), 1, 7, 100):
+            t.GEMELDET.clear(); ind = t.Indigo.__new__(t.Indigo); ind.puffer, ind.werte, ind.meldungen, ind.rest, ind.bei = "", {}, [], b"", None; aus = io.StringIO()
+            with contextlib.redirect_stderr(aus):
+                for i in range(0, len(text), stueck): ind._nimm(text[i:i + stueck])
+            w = ind.werte; self.assertEqual((w[K, "A"]["state"], w[K, "A"]["items"]["X"]), ("Alert", 2), stueck); self.assertEqual((w[K, "B"]["items"]["X"], w[K, "C"]["items"]["X"]), (None, None))
+            self.assertEqual(w["S", "T"]["items"]["X"], skript.replace("\\", "")); self.assertNotIn(("S", "KAPUTT"), w); self.assertEqual(ind.puffer, '{"defNumberVector": {"device": "ende"')
+            self.assertEqual(sorted(z_.split()[1] for z_ in aus.getvalue().splitlines()), ["Imager", "Imager", "S.KAPUTT"])
+    def test_auslieferung(self):
+        """Dateien kommen gepackt, und ein zweites Mal nur, wenn sie sich geändert haben."""
+        import gzip
+        def hol(pfad, **kopf):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(BASIS + pfad, headers={k.replace("_", "-"): v for k, v in kopf.items()})) as r: return r.status, r.read(), r.headers
+            except urllib.error.HTTPError as e:
+                with e: return e.code, e.read(), e.headers
+        with open(os.path.join(server.ORDNER, "session.js"), "rb") as f: roh = f.read()
+        c, d, k = hol("/session.js"); self.assertEqual((c, d, k["Content-Encoding"], k["Cache-Control"]), (200, roh, None, "no-cache"))
+        c, d, k = hol("/session.js", Accept_Encoding="gzip, deflate"); self.assertEqual((gzip.decompress(d), k["Content-Encoding"], k["Vary"]), (roh, "gzip", "Accept-Encoding")); self.assertLess(len(d), len(roh) / 2)
+        self.assertEqual(hol("/session.js", Accept_Encoding="gzip;q=0, br")[1], roh); self.assertEqual(gzip.decompress(hol("/", Accept_Encoding="gzip")[1]), hol("/")[1])
+        c, d, n = hol("/session.js", If_None_Match='"alt", ' + k["ETag"]); self.assertEqual((c, d, n["ETag"], n["X-Waid"]), (304, b"", k["ETag"], k["X-Waid"])); self.assertEqual(hol("/session.js", If_None_Match='W/"alt"')[0], 200)
+        c, d, k = hol("/logo-180.png", Accept_Encoding="gzip"); self.assertEqual((k["Content-Encoding"], d[:4]), (None, b"\x89PNG")); self.assertEqual(hol("/logo-180.png", If_None_Match=k["ETag"])[0], 304)
+        alt = server.ORDNER; server.ORDNER = tempfile.mkdtemp(); server.FERTIG.clear()
+        try:
+            for inhalt in ("a", "bb"):  # eine neue Fassung kommt sofort
+                with open(server.ORDNER + "/rampe.js", "w") as f: f.write(inhalt)
+                c, d, k = hol("/rampe.js", If_None_Match=k["ETag"]); self.assertEqual((c, d), (200, inhalt.encode()))
+        finally: server.ORDNER = alt; server.FERTIG.clear()
+    def test_bildwerte_eigener_prozess(self):
+        """Die Statistik rechnet nicht im Dienst, und dasselbe Bild nur einmal."""
+        import http.server
+        roh = [b"RAW2" + struct.pack("<II", 4, 4) + struct.pack("<16H", *([w] * 16)) for w in (7, 9)]; bild = [roh[0]]
+        class Blob(http.server.BaseHTTPRequestHandler):
+            def do_GET(self): self.send_response(200); self.send_header("Content-Length", str(len(bild[0]))); self.end_headers(); self.wfile.write(bild[0])
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Blob); threading.Thread(target=srv.serve_forever, daemon=True).start(); rufe, lauf = [], helligkeit.subprocess.run
+        def run(a, **k):
+            k["env"] = {**os.environ, "INDIGO_HOST": "127.0.0.1", "INDIGO_PORT": str(srv.server_address[1])}; e = lauf(a, **k); rufe.append(json.loads(e.stdout)); return e
+        helligkeit.subprocess.run = run
+        try:
+            for i, soll in ((0, 7), (0, 7), (1, 9)):
+                bild[0] = roh[i]; c, t = ruf("/bildwerte?bild=/blob/0x1.raw"); self.assertEqual((c, json.loads(t)["kanaele"][0]["median"]), (200, soll))
+            self.assertEqual(["werte" in r for r in rufe], [True, False, True])
+            bild[0] = b"kaputt"; c, t = ruf("/bildwerte?bild=/blob/0x1.raw"); self.assertEqual(c, 400); self.assertIn("Bildformat", json.loads(t)["fehler"])
+        finally: helligkeit.subprocess.run = lauf; srv.shutdown(); srv.server_close()
+    def test_plan_bleibt_ganz(self):
+        """Während ein Ziel in den Plan kommt, geht nicht verloren, was ein anderes Gerät speichert."""
+        self.stand(json.dumps({"plan": {"anzahl": 5}})); echt, dabei, fremd = server.lies_stand, [], []
+        def lies():
+            s = echt()
+            if not dabei:
+                dabei.append(1); f = threading.Thread(target=server.aendere_stand, args=({"plan": {"anzahl": 9, "ra": 1, "dec": 2}},)); fremd.append(f); f.start(); f.join(.3)
+            return s
+        server.lies_stand = lies
+        try: server.plane_ziel({"name": "M 31", "ra": .7, "dec": 41.0})
+        finally: server.lies_stand = echt
+        fremd[0].join(); self.assertEqual(server.lies_stand()["plan"]["anzahl"], 9); self.stand('{"plan": null}')
+    def test_entfernen(self):
+        """Was install.sh ablegt, nimmt „--remove“ auch wieder weg."""
+        import fnmatch
+        ordner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        with open(ordner + "/install.sh") as f: t = f.read()
+        weg = [m.replace('"', "") for m in re.findall(r'"\$ziel(/[^\s]*|"/[^\s]*)', t[:t.index("# Vor der ersten")])]
+        muster = re.findall(r'"\$hier"/waid/(\S+)', t); self.assertGreater(len(muster), 7)
+        for n in os.listdir(ordner + "/waid"):
+            if any(fnmatch.fnmatch(n, m) for m in muster): self.assertTrue(any(fnmatch.fnmatch("/" + n, m) for m in weg), n)
     def test_gleicher_wert(self):
         """INDIGO meldet nur Änderungen. Steht das Ziel schon so da, ist Schweigen eine Zusage, sonst ein Fehler."""
         t = server.telescopius; ind = t.Indigo.__new__(t.Indigo); f = (t.SOLVER[0], t.ZIEL_EIGENSCHAFT)
@@ -675,6 +747,12 @@ class T(unittest.TestCase):
             antwort[0] = types.SimpleNamespace(returncode=1, stdout=b"", stderr=b"kaputt"); k.auftrag = "/blob/0x3.fits", {"t": 5}; k.rechne(); self.assertEqual((len(k.bilder), k.rechnet), (1, False))
         finally: z.SICHERUNG, B.subprocess.run = alt, lauf
         r = subprocess.run([sys.executable, "-I", "-B", B.__file__, "/etc/passwd"], capture_output=True); self.assertEqual(r.returncode, 1); self.assertIn("kein lesbares Bild", r.stderr.decode())
+        k = B.KONTROLLE; alt, k.bilder = k.bilder, [{"t": t} for t in (11, 12, 13)]
+        try:
+            def neu(frage): d = json.loads(ruf("/bildkontrolle" + frage)[1]); return [b["t"] for b in d["bilder"]], d.get("ab"), d.get("anzahl")
+            self.assertEqual(neu(""), ([11, 12, 13], None, None)); self.assertEqual(neu("?ab=12"), ([13], 12, 3)); self.assertEqual(neu("?ab=13"), ([], 13, 3))
+            for f in ("?ab=10", "?ab=x", "?ab="): self.assertEqual(neu(f), ([11, 12, 13], None, None))  # unbekannt, dann alles
+        finally: k.bilder = alt
         self.assertIn("bilder", json.loads(ruf("/bildkontrolle")[1])); self.assertIn('id="kontrollfeld"', ruf("/session")[1]); self.assertEqual(ruf("/bildkontrolle.js")[0], 200)
 
     def test_zielliste(self):
@@ -1057,7 +1135,7 @@ class T(unittest.TestCase):
     def test_hausmelder(self):
         """Home Assistant über MQTT: Anmeldung, Erkennung, Werte, Meldungen, letzter Wille und geplantes Ausschalten, gegen einen nachgebauten Broker."""
         import hausmelder as H, mitteilungen as M, stat, types
-        pakete, leitungen, code = [], [], [0]
+        pakete, leitungen, code, taub = [], [], [0], []
         class Broker(socketserver.BaseRequestHandler):
             def handle(self):
                 leitungen.append(self.request); f = self.request.makefile("rb")
@@ -1070,12 +1148,13 @@ class T(unittest.TestCase):
                         r = f.read(n); pakete.append((kopf[0], r))
                         if kopf[0] == 0x10: self.request.sendall(bytes([0x20, 2, 0, code[0]]))
                         if kopf[0] == 0xC0: self.request.sendall(b"\xd0\0")
+                        if kopf[0] & 0xF6 == 0x32 and not taub: l = 2 + struct.unpack("!H", r[:2])[0]; self.request.sendall(b"\x40\2" + r[l:l + 2])
                 except (OSError, IndexError): pass
         srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Broker); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
         def themen():
             r = {}
             for k, b in list(pakete):
-                if k >> 4 == 3: n = struct.unpack("!H", b[:2])[0]; r.setdefault(b[2:2 + n].decode(), []).append((k & 1, b[2 + n:].decode()))
+                if k >> 4 == 3: n = struct.unpack("!H", b[:2])[0]; r.setdefault(b[2:2 + n].decode(), []).append((k & 1, b[2 + n + (k & 6):].decode()))
             return r
         def warte(f):
             for _ in range(100):
@@ -1103,8 +1182,11 @@ class T(unittest.TestCase):
             m.akt = {("stern", "x"): {"gemeldet": True, "text": "Seit 30 s keine Messung."}, ("kamera", "y"): {"gemeldet": False, "text": "noch nicht"}}
             self.assertTrue(warte(lambda: '"M 31"' in themen()["waid/zustand"][-1][1])); w = json.loads(themen()["waid/zustand"][-1][1])
             self.assertEqual([w[k] for k in ("indigo", "aufnahme", "sequenz", "guiding", "rms", "bild", "meridian", "pier", "gestoert", "stoerung", "geparkt")], [True, True, True, True, .5, "7 von 60", 90, "West", True, "Seit 30 s keine Messung.", None])
-            m.melde("stern", "weg"); self.assertTrue(warte(lambda: "waid/meldung" in themen())); r, t = themen()["waid/meldung"][0]; self.assertEqual((r, json.loads(t)), (0, {"event_type": "stern", "titel": "Leitstern verloren", "text": "weg", "typ": "dringend"}))
+            m.melde("stern", "weg"); self.assertTrue(warte(lambda: "waid/meldung" in themen())); r, t = themen()["waid/meldung"][0]; self.assertEqual((r, json.loads(t)), (0, {"event_type": "stern", "titel": "Leitstern verloren", "text": "weg", "typ": "dringend"})); self.assertTrue(warte(lambda: not h.schlange))  # erst bestätigt ist sie weg
             n = len(leitungen); leitungen[-1].shutdown(socket.SHUT_RDWR); self.assertTrue(warte(lambda: h.fehler or h.leitung is None)); h.neu.set(); self.assertTrue(warte(lambda: len(leitungen) > n and h.leitung))  # verbindet sich wieder
+            # Der Broker bestätigt nicht und die Leitung reißt ab: Die Meldung kommt über die nächste, und danach nicht noch einmal
+            m_ = lambda: len(themen()["waid/meldung"]); self.assertEqual(m_(), 1); taub.append(1); m.melde("stern", "wieder weg"); self.assertTrue(warte(lambda: m_() == 2)); time.sleep(.3); self.assertEqual((m_(), len(h.schlange)), (2, 1))
+            taub.clear(); n = len(leitungen); leitungen[-1].shutdown(socket.SHUT_RDWR); self.assertTrue(warte(lambda: h.fehler or h.leitung is None)); h.neu.set(); self.assertTrue(warte(lambda: m_() == 3 and not h.schlange)); self.assertEqual(json.loads(themen()["waid/meldung"][2][1])["text"], "wieder weg")
             h.melde_ab("heruntergefahren"); self.assertTrue(warte(lambda: themen()["waid/betrieb"][-1][1] == "heruntergefahren"))
             self.assertEqual(einst(nutzer="anders")[1]["ha"]["passwort"], False)  # das Passwort geht nicht mit einem anderen Benutzer mit
             einst(an=False); self.assertTrue(warte(lambda: h.leitung is None and themen()["waid/status"][-1][1] == "offline")); self.assertFalse(H.Melder().d["an"])

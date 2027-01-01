@@ -3,10 +3,12 @@
 "use strict";
 const BK={s:{rechnet:false,lauf:null,bilder:[]},um:0,holt:false,zeiger:null};
 const kontrolleAn=()=>schritt===6&&!ohneHimmel()&&merk("kontrolle")==="an";
+/* Waid schickt nur, was seit dem letzten bekannten Bild dazukam. „anzahl“ sagt, wie lang der ganze Verlauf ist: Was vorn herausfiel, fällt hier auch weg. */
+const kontrollStand=(alt,neu)=>neu.ab===undefined?neu:{...neu,bilder:[...alt.bilder,...neu.bilder].slice(-neu.anzahl)};
 async function holeKontrolle(){
   if(!kontrolleAn()||!offen||BK.holt||Date.now()-BK.um<5e3||!sichtbar())return;
   BK.um=Date.now();BK.holt=true;
-  try{if(PROBE)BK.s=ws.bildkontrolle();else{const r=await fetch("/bildkontrolle");if(!r.ok)throw 0;BK.s=await r.json()}}catch(e){}
+  try{if(PROBE)BK.s=ws.bildkontrolle();else{const ab=BK.s.bilder.at(-1)?.t,r=await fetch("/bildkontrolle"+(ab?"?ab="+ab:""));if(!r.ok)throw 0;BK.s=kontrollStand(BK.s,await r.json())}}catch(e){}
   BK.holt=false;plane()}
 setInterval(holeKontrolle,1000);
 /* Gezeigt werden nur die Lights der laufenden oder zuletzt gelaufenen Sequenz oder Serie. Vergleichen lassen sich davon nur Bilder

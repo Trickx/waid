@@ -9,6 +9,7 @@ import math
 import os
 import re
 import socket
+import sys
 import time
 
 INDIGO = (os.environ.get("INDIGO_HOST", "127.0.0.1"), int(os.environ.get("INDIGO_PORT", "7624")))
@@ -31,8 +32,21 @@ GUIDING = re.compile(r"^[^\S\n]*sequence\.start_guiding\w*\(", re.M)
 OBJEKT = re.compile(r'^([^\S\n]*sequence\.set_object_name\()"(?:[^"\\]|\\.)*"(\s*\);)', re.M)
 
 
+KEINE_ZAHL = re.compile(r"[-+]?(?:nan|inf(?:inity)?)\b(?:\([^)]*\))?(?=\s*[,}\]])", re.I)  # so schreibt INDIGO einen ungültigen Messwert, JSON kennt das nicht
+ANFANG = re.compile(r'\{\s*"(?:(?:def|set|new)[A-Za-z]+Vector|deleteProperty|message)"\s*:')
+GEMELDET = set()  # jede unlesbare Eigenschaft steht nur einmal im Protokoll
+
+
 class Fehler(Exception):
     pass
+
+
+def _melde_unlesbar(text, was):
+    """Hält fest, welche Eigenschaft INDIGO unlesbar geschickt hat."""
+    wo = ".".join((re.findall(rf'"{k}"\s*:\s*"([^"]*)"', text) or ["?"])[0] for k in ("device", "name"))
+    if wo not in GEMELDET and len(GEMELDET) < 100:
+        GEMELDET.add(wo)
+        sys.stderr.write(f"INDIGO: {wo} {was}\n")
 
 
 class Indigo:
@@ -99,7 +113,9 @@ class Indigo:
             self.puffer = self.puffer.lstrip(" \r\n\t\0")
             try:
                 objekt, ende = dekoder.raw_decode(self.puffer)
-            except ValueError:
+            except json.JSONDecodeError as e:
+                if self._repariere(e):
+                    continue
                 return
             self.puffer = self.puffer[ende:]
             for art, v in objekt.items():
@@ -130,6 +146,22 @@ class Indigo:
                         del self.werte[k]
                 if self.bei:
                     self.bei(schluessel)
+
+    def _repariere(self, e):
+        """Ist die Nachricht unlesbar und nicht nur unvollständig, geht es ohne sie weiter. Sonst hinge alles Folgende dahinter fest."""
+        p = self.puffer
+        m = KEINE_ZAHL.match(p, e.pos)
+        if m:
+            _melde_unlesbar(p[:e.pos], "hat einen ungültigen Zahlenwert, er gilt als unbekannt.")
+            self.puffer = p[:e.pos] + "null" + p[m.end():]
+            return True
+        if e.msg.startswith("Unterminated") or len(p) - e.pos < 16:
+            return False  # der Rest kommt noch
+        m = ANFANG.search(p, 1)
+        if m:
+            _melde_unlesbar(p[:m.start()], "war unlesbar und wird übergangen.")
+            self.puffer = p[m.start():]
+        return bool(m)
 
     def lade(self):
         for geraet in (SCRIPTING,) + SOLVER:

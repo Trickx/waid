@@ -13,4 +13,14 @@ K=neu();lauf(K,1,30);assert.strictEqual(K.da(31e3),true);assert.strictEqual(K.da
 K=neu(false);lauf(K,1,30);assert.doesNotMatch(K.text(30e3)[0],/veraltet|INDIGO/); // dafür gibt es schon eine eigene Zeile
 K=neu();lauf(K,1,3);lauf(K,3600,3612);assert.deepStrictEqual(K.text(3612e3),[]); // nach dem Aufwachen erst abwarten
 lauf(K,3613,3620);assert.match(K.text(3620e3)[0],/seit T1/);
+// Ein ungültiger Messwert macht nicht die ganze Nachricht unlesbar
+const lies=new Function(t.slice(t.indexOf("function liesNachricht"),t.indexOf("function melde("))+";return liesNachricht")();
+assert.deepStrictEqual(lies('{"a":{"items":[{ "name": "X", "target": inf, "value": -nan },{"name":"value: nan","value": 2}]}}'),{a:{items:[{name:"X",target:null,value:null},{name:"value: nan",value:2}]}});
+assert.strictEqual(lies("{kaputt"),null);
+// Die Bildkontrolle holt nur, was neu ist
+const b=fs.readFileSync(path.join(__dirname,"../waid/bildkontrolle.js"),"utf8"),stand=new Function(b.slice(b.indexOf("const kontrollStand="),b.indexOf("async function holeKontrolle"))+";return kontrollStand")();
+const z=(...t)=>t.map(t=>({t}));
+assert.deepStrictEqual(stand({bilder:z(1,2,3)},{ab:3,anzahl:3,lauf:7,bilder:z(4)}).bilder,z(2,3,4));
+assert.deepStrictEqual(stand({bilder:z(1,2)},{ab:2,anzahl:2,bilder:[]}).bilder,z(1,2));
+assert.deepStrictEqual(stand({bilder:z(1,2)},{bilder:z(9)}).bilder,z(9));
 console.log("ok");

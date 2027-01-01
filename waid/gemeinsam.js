@@ -16,8 +16,10 @@ function verbinde(){
   ws=PROBE?new Probe():new WebSocket("ws://"+HOST);
   ws.onopen=()=>{offen=true;geladen=Date.now();ws.send(JSON.stringify({getProperties:{version:512,client:"Waid"}}));plane()};
   ws.onclose=()=>{offen=false;for(const k in G)delete G[k];plane();setTimeout(verbinde,2000)};
-  ws.onmessage=e=>{KONTAKT.indigo=Date.now();let m;try{m=JSON.parse(e.data)}catch(x){return}empfange(m)};
+  ws.onmessage=e=>{KONTAKT.indigo=Date.now();const m=liesNachricht(e.data);if(m)empfange(m)};
 }
+/* Einen ungültigen Messwert schreibt INDIGO als nan oder inf, das ist kein JSON. Er gilt dann als unbekannt, der Rest der Nachricht zählt. */
+function liesNachricht(t){for(const x of[t,String(t).replace(/("(?:value|target|min|max|step)"\s*:\s*)[-+]?(?:nan|inf(?:inity)?)\b(?:\([^)]*\))?/gi,"$1null")])try{return JSON.parse(x)}catch(e){}return null}
 function melde(t){if(t&&typeof meldung==="function")meldung(String(t));if(!t||log[0]&&log[0].t===t)return;log.unshift({z:Date.now(),t:String(t)});log.length=Math.min(log.length,12)}
 function empfange(m){
   for(const k in m){const p=m[k];
@@ -27,13 +29,13 @@ function empfange(m){
     if(nah&&p.message)melde(p.message);
     const g=G[p.device]||(G[p.device]={}), alt=g[p.name];
     if(k[0]==="s"&&!alt)continue;
-    if(k[0]==="d")for(const i of p.items||[])if("min" in i)(grenze[p.device+"/"+p.name]||(grenze[p.device+"/"+p.name]={}))[i.name]=Number(i.min);
-    if(k[0]==="d")for(const i of p.items||[])if("max" in i)(hoechst[p.device+"/"+p.name]||(hoechst[p.device+"/"+p.name]={}))[i.name]=Number(i.max);
+    if(k[0]==="d")for(const i of p.items||[])if("min" in i)(grenze[p.device+"/"+p.name]||(grenze[p.device+"/"+p.name]={}))[i.name]=Number(i.min??NaN);
+    if(k[0]==="d")for(const i of p.items||[])if("max" in i)(hoechst[p.device+"/"+p.name]||(hoechst[p.device+"/"+p.name]={}))[i.name]=Number(i.max??NaN);
     const vor=alt?{state:alt.state,items:{...alt.items}}:null, neu=k[0]==="s"?alt:{items:{},soll:{},nr:0};
     if(p.state)neu.state=p.state;
     neu.nr++;
     for(const i of p.items||[])if("value" in i||k[0]==="d")neu.items[i.name]=i.value;
-    for(const i of p.items||[])if("target" in i)neu.soll[i.name]=Number(i.target);
+    for(const i of p.items||[])if("target" in i)neu.soll[i.name]=Number(i.target??NaN);
     if(k[0]==="d")Object.assign(neu,{art:k.slice(3,-6),label:p.label||"",perm:p.perm||"",regel:p.rule||""}); // so stellt sich die Eigenschaft vor
     if(k[0]==="d")neu.namen=Object.fromEntries((p.items||[]).map(i=>[i.name,String(i.label||"").trim()]));
     g[p.name]=neu;

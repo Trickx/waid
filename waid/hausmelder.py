@@ -141,23 +141,30 @@ class Leitung:
         if a[0] != 0x20 or a[3]:
             self.s.close()
             raise telescopius.Fehler("Benutzer oder Passwort stimmen nicht." if a[0] == 0x20 and a[3] in (4, 5) else "Der MQTT-Broker hat die Verbindung abgelehnt.")
-        self.gehoert = time.monotonic()
+        self.gehoert, self.rest, self.bestaetigt = time.monotonic(), b"", set()
 
-    def sage(self, thema, inhalt, bleibt=True):
+    def sage(self, thema, inhalt, bleibt=True, nr=None):
+        """Mit einer Nummer bestätigt der Broker den Empfang, siehe „bestaetigt“."""
         if not isinstance(inhalt, str):
             inhalt = json.dumps(inhalt, ensure_ascii=False)
-        self.s.sendall(_paket(0x31 if bleibt else 0x30, _text(thema) + inhalt.encode()))
+        self.s.sendall(_paket((0x31 if bleibt else 0x30) | (0x02 if nr else 0), _text(thema) + (struct.pack("!H", nr) if nr else b"") + inhalt.encode()))
 
     def ping(self):
         self.s.sendall(_paket(0xC0))
 
     def hoere(self, sekunden):
-        """Wartet und nimmt dabei die Lebenszeichen des Brokers entgegen. Etwas anderes schickt er nicht."""
+        """Wartet und nimmt dabei Lebenszeichen und Empfangsbestätigungen des Brokers entgegen. Etwas anderes schickt er nicht."""
         self.s.settimeout(max(0.01, sekunden))
         try:
-            if not self.s.recv(256):
+            daten = self.s.recv(256)
+            if not daten:
                 raise OSError("Verbindung beendet")
             self.gehoert = time.monotonic()
+            self.rest += daten
+            while len(self.rest) >= 2 and len(self.rest) >= 2 + self.rest[1]:  # beide sind nur wenige Bytes lang
+                art, inhalt, self.rest = self.rest[0], self.rest[2:2 + self.rest[1]], self.rest[2 + self.rest[1]:]
+                if art == 0x40 and len(inhalt) == 2:
+                    self.bestaetigt.add(struct.unpack("!H", inhalt)[0])
         except (socket.timeout, TimeoutError):
             pass
         finally:
@@ -263,6 +270,7 @@ class Melder:
             l.sage(thema, inhalt)
         l.sage(THEMA + "/betrieb", self.betrieb)
         zuletzt, wann, ping, erst = None, 0.0, time.monotonic(), True
+        unterwegs, nr = {}, 0  # Nummer: Meldung, die der Broker noch nicht bestätigt hat
         while d is self.d and not self.aus.is_set():
             jetzt, z = time.monotonic(), zustand(mitteilungen.MITTEILUNGEN)
             if z != zuletzt or jetzt - wann >= SPAETESTENS:
@@ -271,10 +279,16 @@ class Melder:
             if erst:  # erst mit den Werten verfügbar, sonst stünde kurz der alte Zustand da
                 l.sage(THEMA + "/status", "online")
                 erst = False
+            # Eine Meldung bleibt in der Schlange, bis der Broker sie bestätigt. Reißt die Leitung vorher ab, geht sie über die nächste noch einmal hinaus.
+            da = [unterwegs.pop(n) for n in list(unterwegs) if n in l.bestaetigt]
+            l.bestaetigt.clear()
             with self.schloss:
-                offen, self.schlange = [m for t, m in self.schlange if jetzt - t < mitteilungen.GILT], []
-            for m in offen:
-                l.sage(THEMA + "/meldung", m, False)
+                self.schlange = [x for x in self.schlange if jetzt - x[0] < mitteilungen.GILT and not any(x is y for y in da)]
+                offen = [x for x in self.schlange if not any(x is y for y in unterwegs.values())]
+            for x in offen:
+                nr = nr % 65535 + 1
+                unterwegs[nr] = x
+                l.sage(THEMA + "/meldung", x[1], False, nr)
             if jetzt - ping >= WACH / 2:
                 l.ping()
                 ping = jetzt

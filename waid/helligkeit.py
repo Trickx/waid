@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Misst, wie hell das letzte Bild von INDIGO ist. INDIGO selbst gibt keinen Mittelwert aus."""
 import base64
+import json
 import math
+import os
 import re
 import struct
+import subprocess
 import sys
 import threading
 import urllib.request
 import zlib
 from array import array
 
-import telescopius
+if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import telescopius  # noqa: E402
 
 PFAD = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.(raw|fits)")
 JPEG = re.compile(r"/blob/0x[0-9a-fA-F]{1,16}\.jpe?g")
 FARBMUSTER = re.compile(rb"BAYERPAT='([RGB]{4})'")  # hängt INDIGO bei RAW hinten an
 GRENZE = 400 * 1024 * 1024
+FRIST = 60  # Sekunden für die Werte eines Bildes
 # Signatur: (Kanäle, Typ für array, größter Wert)
 ARTEN = {b"RAW1": (1, "B", 255), b"RAW2": (1, "H", 65535), b"RAW3": (3, "B", 255), b"RAW6": (3, "H", 65535)}
 
@@ -156,12 +162,26 @@ _schloss, _letztes = threading.Lock(), (None, None)
 def bildwerte(pfad):
     """Rechnet jedes Bild nur einmal, auch wenn mehrere Geräte zusehen."""
     global _letztes
+    if not PFAD.fullmatch(pfad):
+        raise telescopius.Fehler("INDIGO hat kein lesbares Bild geliefert.")
     with _schloss:
-        daten = hole(pfad)
-        key = (len(daten), zlib.crc32(daten))
-        if _letztes[0] != key:
-            _letztes = (key, statistik(daten))
+        try:  # in einem eigenen Prozess, damit der Dienst derweil antwortet
+            e = subprocess.run([sys.executable, "-I", "-B", os.path.abspath(__file__), pfad, *map(str, _letztes[0] or ())], stdin=subprocess.DEVNULL, capture_output=True, timeout=FRIST, check=False)
+            erg = json.loads(e.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            raise telescopius.Fehler(f"Die Auswertung ist gescheitert ({type(e).__name__}).")
+        if "fehler" in erg:
+            raise telescopius.Fehler(erg["fehler"])
+        if "werte" in erg:
+            _letztes = tuple(erg["key"]), erg["werte"]
         return _letztes[1]
+
+
+def _bildwerte(pfad, *bekannt):
+    """Dasselbe Bild noch einmal: dann genügt dem Dienst, was er schon hat."""
+    daten = hole(pfad)
+    key = [len(daten), zlib.crc32(daten)]
+    return {"key": key} if [str(k) for k in key] == list(bekannt) else {"key": key, "werte": statistik(daten)}
 
 
 def uebersicht(daten, n=260):
@@ -190,3 +210,11 @@ def uebersicht(daten, n=260):
     for i, v in enumerate(werte):
         aus[(rand + i // b) * n + links + i % b] = max(0, min(255, int(255 * math.sqrt(max(0.0, v - unten) / (oben - unten)))))
     return {"n": n, "bild": base64.b64encode(aus).decode()}
+
+
+if __name__ == "__main__":
+    os.nice(5)
+    try:
+        print(json.dumps(_bildwerte(*sys.argv[1:])))
+    except telescopius.Fehler as fehler:
+        print(json.dumps({"fehler": str(fehler)}))
