@@ -3,6 +3,7 @@
 """Waid: einfache Webseiten für einen INDIGO-Server. Nur Python-Standardbibliothek.
 
   /                 die Seite von Waid, ihr Stand liegt in STATE_DIRECTORY. „/session“ führt dorthin.
+  /status           Statusseite fürs Handy, zeigt nur an
   /pa, /kalibrierung, /telescopius
                     alte Adressen, öffnen den Schritt oder das Fenster in der Session
   /telescopius/ziel ruft Telescopius auf, öffnet das Fenster mit dem Ziel
@@ -41,6 +42,7 @@ import mitteilungen  # noqa: E402
 import nachtbericht  # noqa: E402
 import panorama  # noqa: E402
 import speicher  # noqa: E402
+import status  # noqa: E402
 import system  # noqa: E402
 import telescopius  # noqa: E402
 import wlan  # noqa: E402
@@ -230,21 +232,21 @@ class Route(NamedTuple):
 
 
 GET, POST = {}, {}
-SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel", "/nachtbericht")  # ohne Anmeldung geht es von hier zur Anmeldung
+SEITEN = ("/", "/session", "/pa", "/kalibrierung", "/telescopius", "/telescopius/ziel", "/nachtbericht", "/status")  # ohne Anmeldung geht es von hier zur Anmeldung
 JS = (
     "gemeinsam.js", "rampe.js", "session.js", "aufnahme.js", "fokus.js", "kalibrierung.js", "ziel.js", "zielliste.js",
     "ort.js", "zugang.js", "speicher.js", "geraete.js", "einstellungen.js", "powerbox.js", "filter.js",
     "filterkurven.js", "montierung.js", "neustart.js", "abweichung.js", "maske.js", "fokusstern.js", "sequenz.js", "flip.js",
     "nachtsequenz.js", "testbild.js", "mitteilungen.js", "probe.js", "nacht.js", "menue.js", "kuehlung.js",
     "bildkontrolle.js", "winkel.js", "polar.js", "ablauf.js", "gesten.js", "tasten.js", "panorama.js", "himmel3d.js",
-    "mount3d.js", "OrbitControls.js",
+    "mount3d.js", "OrbitControls.js", "status.js",
 )
 # „no-cache“ heißt: behalten, aber jedes Mal fragen, ob es noch gilt. Nach einer Installation kommt so gleich die neue Fassung.
 STATISCH = {**{"/" + n: ("text/javascript", "no-cache") for n in JS},
             "/three-0.160.0.js": ("text/javascript", "max-age=2592000"),  # groß, und der Name ändert sich mit der Fassung
             **{"/" + n: ("text/css", "no-cache") for n in ("app.css", "tablet.css", "rahmen.css")},
             "/logo.svg": ("image/svg+xml", "max-age=86400"), "/logo-180.png": ("image/png", "max-age=86400"),
-            "/app.webmanifest": ("application/manifest+json", "no-cache")}
+            **{"/" + n: ("application/manifest+json", "no-cache") for n in ("app.webmanifest", "status.webmanifest")}}
 FERTIG = {}  # Name: Stand der Datei, Inhalt, gepackter Inhalt, ETag
 
 
@@ -506,6 +508,18 @@ def nachtbericht_zeigen(a, q):
     a.antwort(nachtbericht.BERICHT.zeige(q.get("nacht")))
 
 
+# Statusseite fürs Handy
+
+@get("/status")
+def status_seite(a, q):
+    a.antwort(datei("status.html"))
+
+
+@get("/status/daten")
+def status_daten(a, q):
+    return status.stand()
+
+
 # Rechner
 
 @get("/rechner")
@@ -700,7 +714,7 @@ class Anfrage(BaseHTTPRequestHandler):
 
     def log_message(self, muster, *werte):
         pfad = getattr(self, "path", None)  # fehlt, wenn eine Verbindung ohne Anfrage abläuft
-        if pfad and pfad not in ("/session/stand", "/rechner", "/zeit", "/montierung/fahren", "/kuehlung", "/autofokus", "/speicher", "/system?kurz") and not pfad.startswith("/bildkontrolle?") and pfad != "/bildkontrolle":
+        if pfad and pfad not in ("/session/stand", "/status/daten", "/rechner", "/zeit", "/montierung/fahren", "/kuehlung", "/autofokus", "/speicher", "/system?kurz") and not pfad.startswith("/bildkontrolle?") and pfad != "/bildkontrolle":
             sys.stderr.write(muster % werte + "\n")
 
 

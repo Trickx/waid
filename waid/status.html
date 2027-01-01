@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Waid Status">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/status.webmanifest">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo-180.png">
+<title>Waid Status</title>
+<script src="/nacht.js"></script>
+<link rel="stylesheet" href="/app.css">
+<style>
+body{max-width:560px;min-height:100dvh;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--le);font-size:15px;font-variant-numeric:tabular-nums}
+header img{width:26px;height:26px}.nacht header img{display:none}
+#alter{flex:1}#nacht{display:grid;place-items:center;width:44px;padding:0;color:var(--le)}#nacht svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#ampel{--f:var(--le);display:grid;grid-template-columns:auto 1fr;gap:2px 16px;align-items:center;padding:16px 18px;border:2px solid var(--f);border-radius:18px;background:var(--fl)}
+#ampel i{grid-row:1/3;align-self:start;width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:var(--f);color:var(--bg);font:800 30px/1 -apple-system,system-ui,sans-serif}
+#ampel h1{font-size:30px;line-height:1.15}#ampel div{min-height:1.4em;line-height:1.35;overflow-wrap:anywhere}#ampel p{margin:0;color:inherit}#ampel div:empty{display:none}#ampel:has(div:empty) h1{grid-row:1/3}
+#ampel.gut{--f:var(--gut)}#ampel.achtung{--f:var(--mi)}#ampel.stoerung{--f:var(--sl);background:var(--sl);color:var(--bg)}#ampel.stoerung i{background:var(--bg);color:var(--sl)}
+.nacht #ampel.stoerung{background:#5a0f08;color:#ffb0a4}
+main{flex:1;grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:10px;align-content:start;align-items:stretch}
+section{min-width:0;padding:8px 12px;border:1px solid var(--ln);border-radius:14px;background:var(--fl)}section.breit{grid-column:1/-1}
+h2{font-size:14px;font-weight:600;color:var(--le)}b{display:block;font-size:25px;line-height:1.2;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{display:block;min-height:1.4em;color:var(--le);font-size:13px}
+progress{margin:8px 0 4px}
+.alt main{opacity:.4}
+@media(orientation:landscape) and (max-height:500px){body{max-width:none;gap:7px}main{gap:7px}main{grid-template-columns:repeat(4,1fr)}section.breit{grid-column:span 2}#ampel{padding:8px 14px}#ampel h1{font-size:24px}header{min-height:36px}}
+</style>
+</head>
+<body>
+<header><img src="/logo.svg" alt=""><span id="alter">Waid Status</span><button id="nacht" type="button" aria-label="Nachtsicht" title="Nachtsicht"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 119.5 4a7 7 0 0010.5 10.5z"/></svg></button></header>
+<div id="ampel" role="status"><i aria-hidden="true">…</i><h1>Verbinde</h1><div></div></div>
+<main id="kacheln"></main>
+<script src="/status.js"></script>
+</body>
+</html>

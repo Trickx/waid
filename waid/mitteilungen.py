@@ -245,6 +245,7 @@ class Mitteilungen:
         self.was, self.bild, self.bild_nr, self.sequenz = "", 0.0, None, False
         self.gesehen, self.hatte, self.abbruch = 0.0, set(), {}
         self.flip, self.rampe, self.riss, self.panne, self.ruht = 0.0, None, False, "", 0.0
+        self.takt, self.ausgang = 0.0, None  # letzte Prüfung, und wie die letzte Aufnahme ausging
 
     @staticmethod
     def _busy(w, f):
@@ -302,7 +303,7 @@ class Mitteilungen:
         if an:
             neu, vorher = not self.auf, self.was
             if neu:
-                self.auf, self.sequenz, self.bild, self.abbruch, self.panne = jetzt, seq, jetzt, {}, ""
+                self.auf, self.sequenz, self.bild, self.abbruch, self.panne, self.ausgang = jetzt, seq, jetzt, {}, "", None
             self.sequenz, self.auf_ende, self.riss = self.sequenz or seq, 0.0, False
             art = next((n for k, n in BILDART.items() if self._i(w, (KAMERA, "CCD_FRAME_TYPE"), k) is True), None)
             self.was = art or str(self._i(w, (KAMERA, "CCD_LOCAL_MODE"), "OBJECT") or "")
@@ -321,6 +322,7 @@ class Mitteilungen:
         zustand = w.get(SEQUENZ if self.sequenz else (KAMERA, START), {}).get("state")
         lang, was = self.auf_ende - self.auf, f" ({self.was})" if self.was else ""
         ende = "unbekannt" if self.riss else "abgebrochen" if quelle in self.abbruch else "fehler" if zustand == "Alert" else "vorzeitig" if self.panne else "fertig"
+        self.ausgang = None if ende == "fertig" and lang <= 60 else {"ergebnis": ende, "um": int(time.time() * 1000), "was": self.was, "sequenz": bool(self.sequenz)}
         ereignisse.BUCH.schreibe("aufnahme_ende", was="Sequenz" if self.sequenz else "Serie", objekt=self.was or None, ergebnis=ende, minuten=round(lang / 60, 1),
                                  bilder=None if self.sequenz else _zahl(self._i(w, (KAMERA, "AGENT_IMAGER_STATS"), "FRAME")))
         if self.riss:  # INDIGO war weg, wie es ausging, weiß niemand
@@ -507,7 +509,7 @@ class Mitteilungen:
                         self._werte_weg()
                         if self.ind is None:
                             ereignisse.BUCH.schreibe("indigo", zustand="verbunden")
-                        self.ind = ind
+                        self.ind, self.takt = ind, time.monotonic()
                         self.pruefe(ind.werte)
             except telescopius.Fehler:
                 pass

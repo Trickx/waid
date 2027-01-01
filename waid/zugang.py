@@ -17,7 +17,7 @@ import telescopius
 NAME, LANG, GERAETE = "waid", 8, 30  # Name des Cookies, kürzestes Passwort, so viele Browser bleiben angemeldet
 BREMSE = 1.0  # Sekunden nach einem falschen Passwort, eins nach dem anderen
 LOKAL = ("127.0.0.1", "::1")
-OFFEN = ("/anmelden", "/app.css", "/tablet.css", "/nacht.js", "/logo.svg", "/logo-180.png", "/app.webmanifest")
+OFFEN = ("/anmelden", "/app.css", "/tablet.css", "/nacht.js", "/logo.svg", "/logo-180.png", "/app.webmanifest", "/status.webmanifest")
 SCHLOSS, RATEN = threading.Lock(), threading.Lock()
 
 

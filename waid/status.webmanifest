@@ -1,0 +1,3 @@
+{"id": "/status", "name": "Waid Status", "short_name": "Waid Status", "lang": "de", "start_url": "/status", "scope": "/", "display": "standalone",
+ "background_color": "#101418", "theme_color": "#101418",
+ "icons": [{"src": "/logo-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "/logo.svg", "sizes": "any", "type": "image/svg+xml"}]}

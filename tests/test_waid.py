@@ -1192,6 +1192,39 @@ class T(unittest.TestCase):
             einst(an=False); self.assertTrue(warte(lambda: h.leitung is None and themen()["waid/status"][-1][1] == "offline")); self.assertFalse(H.Melder().d["an"])
         finally: h.aus.set(); h.neu.set(); H.MELDER, M.MITTEILUNGEN, H.TAKT, z.SICHERUNG = alt; srv.shutdown(); srv.server_close()
 
+    def test_status(self):
+        """Die Statusseite: Ampel nach Ernst der Lage, nie grün ohne frische Werte, und wie die letzte Aufnahme ausging."""
+        import types, bildkontrolle as B, mitteilungen as M, status as S
+        alt = M.MITTEILUNGEN, B.KONTROLLE, M.kuehlung.RAMPE, M.ereignisse.BUCH, z.SICHERUNG; z.SICHERUNG = tempfile.mkdtemp(); M.ereignisse.BUCH = M.ereignisse.Buch(); m = M.MITTEILUNGEN = M.Mitteilungen()
+        rampe = {"laeuft": False}; M.kuehlung.RAMPE = types.SimpleNamespace(stand=lambda: rampe); B.KONTROLLE = types.SimpleNamespace(bilder=[])
+        def d(): c, t = ruf("/status/daten"); self.assertEqual(c, 200); return json.loads(t)
+        def a(): x = d(); return x["farbe"], x["titel"]
+        K, G, L = M.KAMERA, M.GUIDER, M.MONTIERUNG; p = lambda s="Ok", **i: {"state": s, "items": i}
+        try:
+            self.assertIn('id="ampel"', ruf("/status")[1]); x = d(); self.assertEqual((x["farbe"], x["titel"], x["aufnahme"], x["letztes"]), ("achtung", "INDIGO fehlt", None, None))
+            w = {(K, M.START): p("Busy", EXPOSURE=True), (K, "AGENT_IMAGER_STATS"): p(FRAME=7, FRAMES=60, EXPOSURE=30), (K, "AGENT_IMAGER_BATCH"): p(EXPOSURE=120), (K, "CCD_LOCAL_MODE"): p(OBJECT="M 31"), (G, M.START): p("Busy"), (L, "MOUNT_TRACKING"): p(ON=True)}
+            m.ind, m.takt = types.SimpleNamespace(werte=w), time.monotonic(); x = d(); self.assertEqual((x["farbe"], x["titel"], x["objekt"], x["bild"]), ("gut", "Alles läuft", "M 31", "7 von 60"))
+            self.assertAlmostEqual(x["fertig"] - time.time() * 1000, (53 * 120 + 30) * 1000, delta=2000)
+            w[M.SEQUENZ] = p("Busy", EXPOSURE=600, EXPOSURE_TOTAL=7800); self.assertAlmostEqual(d()["fertig"] - time.time() * 1000, 7200e3, delta=2000)
+            w[K, "AGENT_IMAGER_STATS"]["items"]["FRAMES"] = None; w[M.SEQUENZ]["items"]["EXPOSURE_TOTAL"] = None; self.assertIsNone(d()["fertig"])
+            # Hinweis, Warnung, Störung. Noch nicht Gemeldetes zählt nicht, und eine abgeschaltete Mitteilung ändert nichts
+            m.arten["stern"] = "aus"; m.akt = {("meridian", "x"): {"gemeldet": True, "text": "Bald Meridian."}, ("stern", "y"): {"gemeldet": False, "text": "noch nicht"}}; x = d(); self.assertEqual((x["farbe"], x["zeilen"]), ("gut", ["Bald Meridian."]))
+            m.akt["guiding", "z"] = {"gemeldet": True, "text": "Guiding schlecht."}; self.assertEqual(a(), ("achtung", "Achtung")); m.akt["stern", "y"]["gemeldet"] = True; x = d(); self.assertEqual((x["farbe"], x["zeilen"]), ("stoerung", ["noch nicht", "Guiding schlecht.", "Bald Meridian."]))
+            # Hängt die Beobachtung oder fehlt INDIGO, bleibt kein alter Wert stehen
+            m.akt = {}; m.takt -= S.STILL + 1; x = d(); self.assertEqual((x["farbe"], x["titel"], x["objekt"], x["fertig"]), ("achtung", "INDIGO fehlt", None, None)); m.akt = {"indigo": {"gemeldet": True, "text": "Seit über 1 min weg."}}; self.assertEqual(a(), ("stoerung", "Störung")); m.akt = {}
+            # Nach der Aufnahme
+            del w[M.SEQUENZ]; m.takt = time.monotonic() + 1000
+            def lauf(ende, sek=90, abbruch=False):
+                w[K, M.START] = p("Busy", EXPOSURE=True); m._aufnahme(w, 1000.0); self.assertIsNone(m.ausgang)
+                if abbruch: m.abbruch[K] = 1050.0
+                w[K, M.START] = p(ende, EXPOSURE=False); m._aufnahme(w, 1000.0 + sek); self.assertEqual(a()[1], "Alles läuft"); m._aufnahme(w, 1006.0 + sek); return a()
+            self.assertEqual(lauf("Ok"), ("gut", "Fertig")); self.assertEqual(lauf("Alert"), ("stoerung", "Abgebrochen")); self.assertIn("(M 31) wurde mit einem Fehler", d()["zeilen"][0]); self.assertTrue(d()["um"])
+            self.assertEqual(lauf("Alert", abbruch=True), ("ruhe", "Angehalten")); rampe.update(laeuft=True, text="Wärmt auf."); self.assertEqual(d()["zeilen"], ["Wärmt auf."]); rampe["laeuft"] = False
+            self.assertEqual(lauf("Ok", 10), ("ruhe", "Bereit")); lauf("Alert"); m.ausgang["um"] -= S.GILT + 1; self.assertEqual(a(), ("ruhe", "Bereit"))  # gestern
+            t = int(time.time() * 1000); B.KONTROLLE.bilder = [{"t": t, "groesse": 2.5, "masstab": 1.2, "sterne": 900}]; self.assertEqual(d()["letztes"], {"um": t, "groesse": 3.0, "einheit": "″", "sterne": 900})
+            B.KONTROLLE.bilder = [{"t": t, "groesse": None, "sterne": 0}]; self.assertIsNone(d()["letztes"]["groesse"]); B.KONTROLLE.bilder = [{"t": t - S.GILT - 1}]; self.assertIsNone(d()["letztes"])
+        finally: M.MITTEILUNGEN, B.KONTROLLE, M.kuehlung.RAMPE, M.ereignisse.BUCH, z.SICHERUNG = alt
+
     def test_routen(self):
         """Jede Route weist ab, was nicht passt, und jede Datei, die eine Seite lädt, wird auch ausgeliefert."""
         def roh(pfad, d, **kopf):
@@ -1216,7 +1249,7 @@ class T(unittest.TestCase):
         self.assertEqual(roh("/gibtsnicht", b"{}")[0], 400); self.assertEqual(ruf("/gibtsnicht")[0], 404)
         for pfad in server.STATISCH:
             with urllib.request.urlopen(BASIS + pfad) as r: self.assertTrue(r.read(), pfad)
-        for name in ("session.html", "anmelden.html"):
+        for name in ("session.html", "anmelden.html", "status.html"):
             for x in re.findall(r'(?:src|href)="(/[\w.-]+\.\w+)"', server.datei(name)): self.assertIn(x, server.STATISCH)
         self.assertEqual({p for p in server.zugang.OFFEN} - set(server.STATISCH), {"/anmelden"})
         for x in server.SEITEN: self.assertIn(x, server.GET)

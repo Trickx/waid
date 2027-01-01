@@ -1,11 +1,31 @@
 # Handbuch
 
+- [Status fürs Handy](#status-fürs-handy)
 - [3D-Ansicht](#3d-ansicht)
 - [Einstellungen](#einstellungen)
 - [Log level von INDIGO](#log-level-von-indigo)
 - [Abweichung zwischen Plate Solve und Montierung](#abweichung-zwischen-plate-solve-und-montierung)
 
 Die Bilder stammen aus dem Probelauf mit erfundenen Werten.
+
+## Status fürs Handy
+
+Die Seite `http://<rechner>.local:8095/status` zeigt auf einen Blick, ob alles läuft. Sie zeigt nur an, verstellen lässt sich dort nichts. Im Menü heißt sie **Status fürs Handy**.
+
+<img src="bilder/status.png" alt="Statusseite mit Ampel, Aufnahme, Guiding, Meridian, Montierung, Kamera, letztem Bild und Speicher" width="300">
+
+| Anzeige oben | Bedeutung |
+|---|---|
+| Grün | Aufnahme läuft ohne gemeldete Störung, oder sie ist fertig |
+| Grau | Es läuft nichts, oder du hast selbst angehalten |
+| Gelb | Warnung, INDIGO fehlt, oder die Werte sind veraltet |
+| Rot | Störung, oder die letzte Aufnahme ist abgebrochen |
+
+Die Ampel richtet sich nach denselben Prüfungen wie die Mitteilungen, auch wenn diese ausgeschaltet sind. Manche Störungen zählen erst nach einer Wartezeit. Antwortet Waid 20 s lang nicht, steht dort „Veraltet“ und die Werte werden blass.
+
+**Fertig frühestens** rechnet nur die Belichtungszeit. Dithern, Autofokus und Meridian-Flip kommen dazu.
+
+Auf dem iPhone in Safari **Teilen** und **Zum Home-Bildschirm** wählen, dann startet die Seite wie eine App. Der Mond oben rechts schaltet die Nachtsicht um. Die Seite zeigt nur etwas an, solange sie offen ist. Zum Wecken sind die Mitteilungen da.
 
 ## 3D-Ansicht
 
