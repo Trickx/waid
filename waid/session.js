@@ -448,7 +448,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
   else if(b.dataset.f&&FIX[b.dataset.f])tu(FIX[b.dataset.f]);
   else if(b.dataset.t)tu(T[b.dataset.t])});
 /* Im Burgermenü hat Polar Alignment einen eigenen Eintrag. Er öffnet den Schritt, ohne die Seite neu zu laden. „Waid“ ganz oben führt von dort zurück. */
-const menueLink=[...document.querySelectorAll('#menue a[href^="/?"]:not(.kopfzeile)')],istPolar=a=>a.href.includes("schritt=polar"),polarLink=menueLink.find(istPolar),kalibLink=menueLink.find(a=>a.href.includes("kalibrierung")),zielLink=menueLink.find(a=>a.href.includes("telescopius")),speicherLink=menueLink.find(a=>a.href.includes("?speicher")),mitLink=menueLink.find(a=>a.href.includes("?mitteilungen")),neuLink=menueLink.find(a=>a.href.includes("?neu")),parkLink=menueLink.find(a=>a.href.includes("?parken")),fokusLink=menueLink.find(a=>a.href.includes("?fokussieren")),kopfLink=document.querySelector("#menue .kopfzeile");
+const menueLink=[...document.querySelectorAll('#menue [data-ziel^="/?"]:not(.kopfzeile)')],istPolar=a=>a.dataset.ziel.includes("schritt=polar"),polarLink=menueLink.find(istPolar),kalibLink=menueLink.find(a=>a.dataset.ziel.includes("kalibrierung")),zielLink=menueLink.find(a=>a.dataset.ziel.includes("telescopius")),speicherLink=menueLink.find(a=>a.dataset.ziel.includes("?speicher")),mitLink=menueLink.find(a=>a.dataset.ziel.includes("?mitteilungen")),neuLink=menueLink.find(a=>a.dataset.ziel.includes("?neu")),parkLink=menueLink.find(a=>a.dataset.ziel.includes("?parken")),fokusLink=menueLink.find(a=>a.dataset.ziel.includes("?fokussieren")),kopfLink=document.querySelector("#menue .kopfzeile");
 function zeigeMenue(){if(schritt===3)polarLink.setAttribute("aria-current","page");else polarLink.removeAttribute("aria-current")}
 polarLink.addEventListener("click",e=>{e.preventDefault();wechsle(3)});
 zielLink.addEventListener("click",e=>{e.preventDefault();ZIEL.oeffne()});
@@ -458,12 +458,12 @@ speicherLink.addEventListener("click",e=>{e.preventDefault();SPEICHER.oeffne()})
 mitLink.addEventListener("click",e=>{e.preventDefault();MIT.oeffne()});
 kopfLink.addEventListener("click",e=>{e.preventDefault();if(schritt===3)wechsle(davor)});
 parkLink.addEventListener("click",e=>{e.preventDefault();MONT.oeffne()});
-menueLink.find(a=>a.href.includes("?nullen")).addEventListener("click",e=>{e.preventDefault();NULLEN.oeffne()});
-menueLink.find(a=>a.href.includes("?sequenz")).addEventListener("click",e=>{e.preventDefault();SEQ.oeffne()});
-menueLink.find(a=>a.href.includes("?flip")).addEventListener("click",e=>{e.preventDefault();FLIP.oeffne()});
-menueLink.find(a=>a.href.includes("?ort")).addEventListener("click",e=>{e.preventDefault();ORT.oeffne()});
-menueLink.find(a=>a.href.includes("?panorama")).addEventListener("click",e=>{e.preventDefault();PANO.einstellungen()});
-menueLink.find(a=>a.href.includes("?zugang")).addEventListener("click",e=>{e.preventDefault();ZUGANG.oeffne()});
+menueLink.find(a=>a.dataset.ziel.includes("?nullen")).addEventListener("click",e=>{e.preventDefault();NULLEN.oeffne()});
+menueLink.find(a=>a.dataset.ziel.includes("?sequenz")).addEventListener("click",e=>{e.preventDefault();SEQ.oeffne()});
+menueLink.find(a=>a.dataset.ziel.includes("?flip")).addEventListener("click",e=>{e.preventDefault();FLIP.oeffne()});
+menueLink.find(a=>a.dataset.ziel.includes("?ort")).addEventListener("click",e=>{e.preventDefault();ORT.oeffne()});
+menueLink.find(a=>a.dataset.ziel.includes("?panorama")).addEventListener("click",e=>{e.preventDefault();PANO.einstellungen()});
+menueLink.find(a=>a.dataset.ziel.includes("?zugang")).addEventListener("click",e=>{e.preventDefault();ZUGANG.oeffne()});
 neuLink.addEventListener("click",e=>{e.preventDefault();neueSession()});
 const neueSession=()=>frage("Neue Session beginnen?","Erledigte und übersprungene Schritte werden zurückgesetzt. Der Plan bleibt stehen, an INDIGO ändert sich nichts.","Neu beginnen",()=>{schritt=0;PA.verlauf=[];fokusNeu();return speichere({haken:null,af:null,pa:null,fertig:null,bilder:null,flats:null,nullen:null,genullt:null,abw:null})});
 function los(){hole().then(()=>{verbinde();setTimeout(plane,1500)});zeige()}

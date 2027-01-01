@@ -17,8 +17,10 @@
   a,img,canvas{-webkit-touch-callout:none}
   button,.knopf{transition:transform .1s,filter .1s}
   button:active:not(:disabled,.halten,[data-richtung],#zoomwert),.knopf:active{transform:scale(.97);filter:brightness(1.3)}
-  dialog[open]{width:min(560px,calc(100vw - 24px))!important;max-width:none!important;margin:auto auto max(12px,env(safe-area-inset-bottom))!important;border-radius:22px!important;animation:von-unten .22s ease-out}
+  /* Breite Fenster geben ihre Breite mit --breit an */
+  dialog[open]{width:min(var(--breit,560px),calc(100vw - 24px))!important;max-width:none!important;margin:auto auto max(12px,env(safe-area-inset-bottom))!important;border-radius:22px!important;animation:von-unten .22s ease-out}
   dialog[open] button:not([hidden]){flex:1;min-height:52px!important}
+  #panofenster[open] button:not([hidden]){min-height:44px!important}
 }
 @media(prefers-reduced-motion:reduce){@view-transition{navigation:none}dialog[open]{animation:none!important}button,.knopf{transition:none!important}}
 /* Bild vergrößern: gesten.js setzt die Werte */
